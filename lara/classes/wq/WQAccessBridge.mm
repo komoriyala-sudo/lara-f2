@@ -5,6 +5,13 @@
 
 #import "WQAccessBridge.h"
 #import <Security/Security.h>
+#if __has_include(<Security/SecTask.h>)
+#import <Security/SecTask.h>
+#else
+typedef struct __SecTask *SecTaskRef;
+extern SecTaskRef SecTaskCreateFromSelf(CFAllocatorRef allocator);
+extern CFTypeRef SecTaskCopyValueForEntitlement(SecTaskRef task, CFStringRef entitlement, CFErrorRef *error);
+#endif
 #import "worse_query.h"
 #import "WQHotdog.h"
 
