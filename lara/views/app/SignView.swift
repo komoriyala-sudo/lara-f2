@@ -211,6 +211,7 @@ struct SignView: View {
             guard let url = urls.first else { return }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let dest = certDir.appendingPathComponent(destName)
             if destName == "input.ipa" {
                 let ipaDest = ipaDir.appendingPathComponent(destName)
                 do {
@@ -221,7 +222,6 @@ struct SignView: View {
                     appendLog("导入失败：\(error.localizedDescription)")
                 }
             } else {
-                let dest = certDir.appendingPathComponent(destName)
                 do {
                     try? FileManager.default.removeItem(at: dest)
                     try FileManager.default.copyItem(at: url, to: dest)
@@ -270,11 +270,35 @@ struct SignView: View {
 
     private func startSign() {
         guard !isSigning else { return }
+        ensureDirectories()
         isSigning = true
-        appendLog("开始签名…（签名引擎接入中）")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            isSigning = false
-            appendLog("签名引擎尚未接入（下一阶段：zsign 本地重签 + OTA 安装）")
+        appendLog("开始签名…")
+        let input = ipaPath
+        let output = docsDir.appendingPathComponent("Endorphin/Output/signed.ipa").path
+        let p12 = p12Path
+        let prov = provisionPath
+        let pwd = password
+        let bid = bundleId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let dname = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rw = removeWatch
+        DispatchQueue.global(qos: .userInitiated).async {
+            let err = ZSignBridge.signIPA(input,
+                                          outputPath: output,
+                                          p12Path: p12,
+                                          password: pwd,
+                                          provisionPath: prov,
+                                          bundleId: bid.isEmpty ? nil : bid,
+                                          bundleVersion: nil,
+                                          displayName: dname.isEmpty ? nil : dname,
+                                          removeWatch: rw)
+            DispatchQueue.main.async {
+                isSigning = false
+                if let err = err {
+                    appendLog("签名失败：\(err)")
+                } else {
+                    appendLog("签名成功：\(output)")
+                }
+            }
         }
     }
 }
