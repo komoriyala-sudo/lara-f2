@@ -1,12 +1,89 @@
 #!/bin/bash
 set -euo pipefail
 
+ROOT="$PWD"
 rm -rf build/
 mkdir -p build
 
 echo "Build Started!"
 echo
 
+# ---------------------------------------------------------------------------
+# Vendor: zsign (MIT) + OpenSSL static libs for iphoneos
+# ---------------------------------------------------------------------------
+VENDOR="$ROOT/Vendor"
+mkdir -p "$VENDOR/zsign/include" "$VENDOR/zsign/lib" "$VENDOR/openssl/lib" "$VENDOR/openssl/include" .build
+
+ZSIGN_SHA="9299685bab7ef99827e06e5dfda93af747386590"
+OPENSSL_SHA="6ae3de822bc07aaccda6180a3ef1f20b7c16b822"
+
+if [ ! -d .build/zsign-src/.git ]; then
+  git clone -q https://github.com/zhlynn/zsign.git .build/zsign-src
+fi
+git -C .build/zsign-src fetch -q --depth 1 origin "$ZSIGN_SHA" || true
+git -C .build/zsign-src checkout -q "$ZSIGN_SHA"
+
+if [ ! -d .build/openssl-pkg/.git ]; then
+  git clone -q --depth 1 https://github.com/krzyzanowskim/OpenSSL.git .build/openssl-pkg
+fi
+git -C .build/openssl-pkg fetch -q --depth 1 origin "$OPENSSL_SHA" || true
+git -C .build/openssl-pkg checkout -q "$OPENSSL_SHA" || true
+
+cp .build/openssl-pkg/iphoneos/lib/libcrypto.a "$VENDOR/openssl/lib/"
+cp .build/openssl-pkg/iphoneos/lib/libssl.a "$VENDOR/openssl/lib/"
+rm -rf "$VENDOR/openssl/include/openssl"
+cp -R .build/openssl-pkg/iphoneos/include/OpenSSL "$VENDOR/openssl/include/openssl"
+cp scripts/zsign_shim/zsign_shim.h "$VENDOR/zsign/include/zsign_shim.h"
+
+echo "Vendored zsign + OpenSSL"
+echo
+
+# ---------------------------------------------------------------------------
+# Compile zsign + shim for arm64e
+# ---------------------------------------------------------------------------
+SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+INC="-I$VENDOR/openssl/include"
+while IFS= read -r d; do
+  INC="$INC -I$d"
+done < <(find .build/zsign-src/src -type f \( -name '*.h' -o -name '*.hpp' \) -exec dirname {} \; | sort -u)
+INC="$INC -Iscripts/zsign_shim"
+
+OBJ=".build/obj-zsign"
+rm -rf "$OBJ" && mkdir -p "$OBJ"
+
+compile_one() {
+  local src="$1"
+  local obj="$2"
+  case "$src" in
+    *.c)
+      xcrun --sdk iphoneos clang -c "$src" -arch arm64e -isysroot "$SDK" \
+        -miphoneos-version-min=16.0 -O2 -fPIC -DNDEBUG -std=gnu11 $INC -o "$obj"
+      ;;
+    *)
+      xcrun --sdk iphoneos clang++ -c "$src" -arch arm64e -isysroot "$SDK" \
+        -miphoneos-version-min=16.0 -O2 -fPIC -DNDEBUG -std=c++17 \
+        -fexceptions -frtti $INC -o "$obj"
+      ;;
+  esac
+}
+
+n=0
+while IFS= read -r src; do
+  n=$((n + 1))
+  compile_one "$src" "$OBJ/z$n.o"
+done < <(find .build/zsign-src/src -type f \( -name '*.cpp' -o -name '*.cc' -o -name '*.c' \) ! -name 'zsign.cpp' ! -name 'iowin32.c' | sort)
+
+compile_one "scripts/zsign_shim/zsign_shim.cpp" "$OBJ/shim.o"
+
+libtool -static -o "$VENDOR/zsign/lib/libzsign.a" "$OBJ"/*.o 2>/dev/null \
+  || ar rcs "$VENDOR/zsign/lib/libzsign.a" "$OBJ"/*.o
+
+echo "Built libzsign.a"
+echo
+
+# ---------------------------------------------------------------------------
+# Build app
+# ---------------------------------------------------------------------------
 xcodebuild \
   -project lara.xcodeproj \
   -scheme lara \
@@ -17,8 +94,14 @@ xcodebuild \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
   CODE_SIGN_ENTITLEMENTS="Config/lara.entitlements" \
+  HEADER_SEARCH_PATHS="$ROOT/lara $ROOT/lara/kexploit $VENDOR/zsign/include" \
+  LIBRARY_SEARCH_PATHS="$ROOT/lara/lib $VENDOR/zsign/lib $VENDOR/openssl/lib" \
+  OTHER_LDFLAGS="-framework IOKit -lcompression -lzsign -lssl -lcrypto -lz" \
+  CLANG_CXX_LANGUAGE_STANDARD="c++17" \
+  GCC_ENABLE_CPP_EXCEPTIONS=YES \
+  GCC_ENABLE_CPP_RTTI=YES \
   archive \
-  -archivePath "$PWD/build/lara.xcarchive" 2>&1 | xcpretty
+  -archivePath "$PWD/build/lara.xcarchive"
 
 APP_PATH="$PWD/build/lara.xcarchive/Products/Applications/lara.app"
 if [ ! -d "$APP_PATH" ]; then
