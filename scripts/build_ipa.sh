@@ -8,6 +8,14 @@ mkdir -p build
 echo "Build Started!"
 echo
 
+# Prefer Xcode 27 if the image has it (Xcode 26 cannot build the iOS 27 SDK paths)
+if ls -d /Applications/Xcode_27*.app >/dev/null 2>&1; then
+  X27="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+  sudo xcode-select -s "$X27/Contents/Developer" || true
+fi
+echo "Xcode in use: $(xcode-select -p)"
+xcodebuild -version || true
+
 # ---------------------------------------------------------------------------
 # Vendor: zsign (MIT) + OpenSSL static libs for iphoneos
 # ---------------------------------------------------------------------------
