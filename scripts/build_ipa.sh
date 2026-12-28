@@ -39,6 +39,22 @@ echo "Vendored zsign + OpenSSL"
 echo
 
 # ---------------------------------------------------------------------------
+# Vendor: hotd0g (from Cyanide, AGPL-3.0) + worse_query (GPL-3.0, already in tree)
+# ---------------------------------------------------------------------------
+CYANIDE_SHA="b068b6151e111feb7f6e4a3a83774b51c9ce54e4"
+if [ ! -d .build/cyanide-src/.git ]; then
+  git clone -q https://github.com/kolbicz/Cyanide-terminus.git .build/cyanide-src
+fi
+git -C .build/cyanide-src fetch -q --depth 1 origin "$CYANIDE_SHA" || true
+git -C .build/cyanide-src checkout -q "$CYANIDE_SHA" || true
+mkdir -p lara/classes/wq
+for f in WQHotdog.h WQHotdog.m file_access.h file_access.m; do
+  sed '/LogTextView\.h/d' ".build/cyanide-src/Cyanide/utils/$f" > "lara/classes/wq/$f"
+done
+echo "Vendored hotd0g (Cyanide)"
+echo
+
+# ---------------------------------------------------------------------------
 # Compile zsign + shim for arm64e
 # ---------------------------------------------------------------------------
 SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
