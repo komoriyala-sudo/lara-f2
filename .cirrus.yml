@@ -1,0 +1,13 @@
+task:
+  name: Endorphin build (Cirrus macOS VM)
+  macos_instance:
+    image: ghcr.io/cirruslabs/macos-runner:latest
+  timeout_in: 90m
+  install_script:
+    - brew install ldid || true
+  build_script:
+    - chmod +x scripts/build_ipa.sh
+    - ./scripts/build_ipa.sh
+  artifacts:
+    path: build/lara.ipa
+    name: Endorphin.ipa
