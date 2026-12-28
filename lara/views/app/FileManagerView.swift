@@ -433,8 +433,9 @@ struct FileBrowserPage: View {
 
     init(path: String) {
         let mgr = laramgr.shared
+        let granted = WQAccessBridge.grantPath(path)
         _nav = StateObject(wrappedValue: santandernav(root: santanderitem(path: path, isdir: true)))
-        readsbx = mgr.sbxready
+        readsbx = mgr.sbxready || granted
         writevfs = mgr.vfsready
     }
 
