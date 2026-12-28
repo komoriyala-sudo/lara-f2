@@ -31,7 +31,7 @@ struct TweaksView: View {
                 }
                 deviceTools.disabled(!mgr.dsready || mgr.sceneTransitioning)
             }
-            .navigationTitle("Tweaks")
+            .navigationTitle("Cyanide")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     if selectedlogsdisplaymode == .toolbar {
