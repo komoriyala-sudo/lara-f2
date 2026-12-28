@@ -4,7 +4,7 @@
 //
 //  Created by ruter on 23.03.26.
 //
-//  Endorphin: six-tab personal build (Home / Cyanide / Sign / KRW / Gestalt / Settings).
+//  Endorphin: personal build (Home / Cyanide / Sign / KRW / Files / Gestalt / Settings).
 //  Upstream lara-f2 CLI autorun hooks were trimmed out of this fork.
 //
 
@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 import Darwin
 
 enum taboptions {
-    case home, cyanide, sign, krw, gestalt, settings
+    case home, cyanide, sign, krw, files, gestalt, settings
 }
 
 var weonadebugbuild_pjbweouttahereexclamationmark: Bool = false
@@ -76,6 +76,12 @@ struct lara: App {
                     }
                     .tag(taboptions.krw)
 
+                FileManagerView()
+                    .tabItem {
+                        Label("文件", systemImage: "folder.fill")
+                    }
+                    .tag(taboptions.files)
+
                 GestaltView(mgr: mgr)
                     .tabItem {
                         Label("Gestalt", systemImage: "slider.horizontal.3")
@@ -135,10 +141,6 @@ struct lara: App {
     private func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .inactive:
-            // App-switcher force-quit sends SIGKILL after .inactive without a
-            // .background or willTerminate callback.  Suspend RemoteCall and
-            // restore/close the kernel socket carrier here so process death
-            // cannot leave SpringBoard/kernel state wedged (#94).
             print("[lifecycle] scene inactive: suspending RemoteCall/carrier")
             fflush(stdout)
             handlebg("inactive")
@@ -164,10 +166,6 @@ struct lara: App {
     private func handlebg(_ reason: String) {
         print("[lifecycle] handlebg start reason=\(reason) dsrunning=\(mgr.dsrunning) dsready=\(mgr.dsready) rcready=\(mgr.rcready) inFlight=\(mgr.lifecycleTeardownInFlight)")
         fflush(stdout)
-        // Keep the kernel exploit/KRW/socket carrier alive across background,
-        // but stop the SpringBoard RemoteCall session + status overlays before
-        // iOS suspends us.  This avoids a dead synthetic worker/exception port
-        // if the app is killed from the app switcher (#94).
         var bgTask = UIBackgroundTaskIdentifier.invalid
         bgTask = UIApplication.shared.beginBackgroundTask(
             withName: "lara-lifecycle-suspend", expirationHandler: {
