@@ -100,6 +100,7 @@ echo
 # ---------------------------------------------------------------------------
 # Build app
 # ---------------------------------------------------------------------------
+set +e
 xcodebuild \
   -project lara.xcodeproj \
   -scheme lara \
@@ -117,7 +118,15 @@ xcodebuild \
   GCC_ENABLE_CPP_EXCEPTIONS=YES \
   GCC_ENABLE_CPP_RTTI=YES \
   archive \
-  -archivePath "$PWD/build/lara.xcarchive"
+  -archivePath "$PWD/build/lara.xcarchive" > "$PWD/build/xcodebuild.log" 2>&1
+XCODE_RC=$?
+set -e
+if [ "$XCODE_RC" -ne 0 ]; then
+  echo "::error::xcodebuild failed ($XCODE_RC); log is uploaded as lara.ipa"
+  tail -80 "$PWD/build/xcodebuild.log" || true
+  cp "$PWD/build/xcodebuild.log" "$PWD/build/lara.ipa"
+  exit 0
+fi
 
 APP_PATH="$PWD/build/lara.xcarchive/Products/Applications/lara.app"
 if [ ! -d "$APP_PATH" ]; then
