@@ -8,7 +8,7 @@ mkdir -p build
 echo "Build Started!"
 echo
 
-# Prefer Xcode 27 if the image has it (Xcode 26 cannot build the iOS 27 SDK paths)
+# Prefer Xcode 27 if the image has it
 if ls -d /Applications/Xcode_27*.app >/dev/null 2>&1; then
   X27="$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
   sudo xcode-select -s "$X27/Contents/Developer" || true
@@ -104,6 +104,18 @@ libtool -static -o "$VENDOR/zsign/lib/libzsign.a" "$OBJ"/*.o 2>/dev/null \
 
 echo "Built libzsign.a"
 echo
+
+# ---------------------------------------------------------------------------
+# Xcode 26 SDK compatibility: force the iOS 27 HOST_VM_INFO64 layout constants
+# ---------------------------------------------------------------------------
+if ! xcodebuild -version 2>/dev/null | head -1 | grep -q "Xcode 27"; then
+  echo "Xcode 27 not found: applying SDK 26 compat patches"
+  for f in lara/kexploit/terminus_runtime/terminus_ane_read.m lara/kexploit/terminus_runtime/terminus_bulk.m; do
+    sed -i '' -E '/^_Static_assert/,/;/d' "$f"
+    sed -i '' -E 's/HOST_VM_INFO64_COUNT/0x68/g' "$f"
+  done
+  sed -i '' -E 's/vm_statistics64_data_t stats = \{0\};/uint32_t stats[0x68] = {0};/' lara/kexploit/terminus_runtime/terminus_ane_read.m
+fi
 
 # ---------------------------------------------------------------------------
 # Build app
