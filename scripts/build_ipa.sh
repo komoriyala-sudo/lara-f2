@@ -109,6 +109,29 @@ if [ "${SKIP_PROMETHEUS:-0}" != "1" ]; then
 fi
 
 # ---------------------------------------------------------------------------
+# TweakCore (ported from nyushagn12/Hvrizxn, GPL-3.0):
+#   TCVirtualFS + TCDeb (virtual /var/jb rootfs + .deb installer) and the
+#   three shim dylibs (PathShim / Compat / Hook) compiled from source.
+# Set SKIP_TWEAKCORE=1 to skip.
+# ---------------------------------------------------------------------------
+HVR_SHA="5887bee71aa45bc2802197ff5d2390c94150e23b"
+if [ "${SKIP_TWEAKCORE:-0}" != "1" ]; then
+  if [ ! -d .build/hvrizxn-src/.git ]; then
+    git clone -q "$GH_BASE/nyushagn12/Hvrizxn.git" .build/hvrizxn-src || true
+  fi
+  git -C .build/hvrizxn-src fetch -q --depth 1 origin "$HVR_SHA" || true
+  git -C .build/hvrizxn-src checkout -q "$HVR_SHA" || true
+  mkdir -p lara/classes/tc .build/tc-shims
+  for f in TCVirtualFS.h TCVirtualFS.m TCDeb.h TCDeb.m; do
+    cp ".build/hvrizxn-src/Hvrizxn/TweakCore/$f" "lara/classes/tc/$f" || echo "WARN: missing $f"
+  done
+  for f in TweakCorePathShim.m TweakCoreCompat.m TweakCoreHook.m; do
+    cp ".build/hvrizxn-src/Tweaks/$f" ".build/tc-shims/$f" || echo "WARN: missing $f"
+  done
+  echo "Vendored TweakCore (TCVirtualFS, TCDeb, shims)"
+fi
+
+# ---------------------------------------------------------------------------
 # Compile zsign + shim for $ARCH
 # ---------------------------------------------------------------------------
 SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
@@ -204,6 +227,20 @@ mkdir -p "$PWD/build/Payload"
 cp -R "$APP_PATH" "$PWD/build/Payload/"
 
 plutil -replace UIFileSharingEnabled -bool YES "$PWD/build/Payload/lara.app/Info.plist"
+
+# TweakCore shims: compile with clang (arm64e so SpringBoard can dlopen them)
+if [ -d .build/tc-shims ]; then
+  SHIMDIR="$PWD/build/Payload/lara.app/TweakCoreShims"
+  mkdir -p "$SHIMDIR"
+  for name in TweakCorePathShim TweakCoreCompat TweakCoreHook; do
+    xcrun --sdk iphoneos clang -arch arm64e -miphoneos-version-min=16.0 \
+      -isysroot "$SDK" -dynamiclib -fobjc-arc -O2 \
+      -framework Foundation \
+      ".build/tc-shims/$name.m" -o "$SHIMDIR/$name.dylib" \
+      || echo "WARN: shim $name failed to build"
+  done
+  ls -l "$SHIMDIR" || true
+fi
 
 if command -v ldid >/dev/null 2>&1; then
   ldid -SConfig/lara.entitlements "$PWD/build/Payload/lara.app/lara"
