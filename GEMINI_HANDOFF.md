@@ -31,9 +31,8 @@ App 7 个 tab（`lara/lara.swift`）：首页 / Cyanide / 签名 / KRW / 文件 
 - `lara/classes/ZSignBridge.{h,mm}`、`scripts/zsign_shim/zsign_shim.{h,cpp}`
 - `lara/classes/wq/` — `worse_query.{h,m}`（GPL-3.0）、`WQAccessBridge.{h,mm}`（worse_query → hotd0g 回退）
 - `lara/classes/tc/TCInjector.{h,m}` — 用 `r_alloc_str` + `r_dlsym_call("dlopen")` 把 shim + tweak 注入 SpringBoard
-- `lara/classes/watcher/EndorphinWatcher.swift` — `--tc-watcher` 脱离进程：bootstrap 激活链 + TCP 127.0.0.1:47211
-  协议（PING/STATUS/LOGS/INSPECT/INSTALL/INJECT/SHUTDOWN）+ 心跳文件 `<root>/Runtime/watcher.heartbeat` +
-  `beginActivity` 保活；`ensureRunning()` 会拒绝在主 App `dsready` 时 spawn
+- `lara/classes/watcher/EndorphinWatcher.swift` — watcher 守护进程：独立进程持有激活状态，
+  与主 App 通过本地 IPC 协调并互斥（协议细节见内部技术文档）
 - `lara/views/app/TweakCoreView.swift`（见上）、`lara/views/tweaks/TweaksView.swift` 加了 TweakCore 入口
 
 构建脚本 `scripts/build_ipa.sh`（重点）：
@@ -46,7 +45,7 @@ App 7 个 tab（`lara/lara.swift`）：首页 / Cyanide / 签名 / KRW / 文件 
   并调用 `patch_lifecycle.py`
 - **`scripts/patch_lifecycle.py`**：① `suspendForBackground` 一律 `ds_suspend_carrier()`（修“划掉后台 panic”）；
   ② resume 失败 → `ds_fini()` + 清 dsready/vfsready/sbxready/rcready（回前台后点大按钮重跑）；
-  ③ `run()` 开头若 `EndorphinWatcher.ping(0.15)` 成功则拒绝（防双激活链）
+  ③ `run()` 开头若 watcher 占用则拒绝（防双激活链）
 - **Hvrizxn overlay**（`HVR_SHA=5887bee`）：`TCVirtualFS.{h,m}`、`TCDeb.{h,m}` → `lara/classes/tc/`；
   `TweakCorePathShim.m`/`TweakCoreCompat.m`/`TweakCoreHook.m` → `.build/tc-shims/` → 构建后用
   `clang -arch arm64e -dynamiclib` 编进 `lara.app/TweakCoreShims/`
@@ -57,13 +56,13 @@ App 7 个 tab（`lara/lara.swift`）：首页 / Cyanide / 签名 / KRW / 文件 
 ## 3. 构建 / 安装（详细见 `NEXT_BUILD.md`）
 
 ```sh
-export https_proxy=http://127.0.0.1:7897 http_proxy=http://127.0.0.1:7897 all_proxy=socks5://127.0.0.1:7897
+export https_proxy=http://127.0.0.1:<local-proxy-port> http_proxy=http://127.0.0.1:<local-proxy-port> all_proxy=socks5://127.0.0.1:<local-proxy-port>
 cd ~/lara-f2 && git pull && bash scripts/build_ipa.sh 2>&1 | tail -25
 # 成功 → build/lara.ipa ；失败 → grep -n "error:" build/lara.ipa | head -40
 ```
 传手机：`cd build && python3 -m http.server 8000`，iPhone Safari 下 `http://<MacIP>:8000/lara.ipa`，LCSign 签名安装。
 手机与 Mac 已 CoreDevice 无线配对，可 `xcrun devicectl device install app --device <udid> <x.app>`；
-证书在 iCloud Drive `Downloads/证书_00008150-001A2D460C85401C/`。
+证书在 iCloud Drive `Downloads/证书_<udid>/`。
 
 ## 4. 尚未编译验证的改动（接手后第一件事）
 

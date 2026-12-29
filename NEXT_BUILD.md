@@ -8,10 +8,10 @@ xcodebuild -showsdks | grep iphoneos    # 期望 iphoneos27.3
 ```
 如果没看到 iphoneos27.3 → 打开 **Overtime**，确认 `Xcode 26.3 + macOS SDK 27.3` 开关是 Active，再重开终端。
 
-代理（git 里已存 7897，终端里补环境变量）：
+代理（git 里已存 <local-proxy-port>，终端里补环境变量）：
 
 ```sh
-export https_proxy=http://127.0.0.1:7897 http_proxy=http://127.0.0.1:7897 all_proxy=socks5://127.0.0.1:7897
+export https_proxy=http://127.0.0.1:<local-proxy-port> http_proxy=http://127.0.0.1:<local-proxy-port> all_proxy=socks5://127.0.0.1:<local-proxy-port>
 ```
 
 ## 1. 同步 + 构建

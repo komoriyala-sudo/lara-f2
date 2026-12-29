@@ -37,9 +37,8 @@
 - `lara/classes/wq/` — `worse_query.{h,m}`（forcequitOS 原版）、`WQAccessBridge.{h,mm}`（App Group → worse_query → hotd0g 回退）；
   `WQHotdog.{h,m}`、`file_access.{h,m}` 构建时从 Cyanide 复制
 - `lara/classes/tc/TCInjector.{h,m}` — `r_alloc_str` + `r_dlsym_call(R_TIMEOUT,"dlopen",…)` 把 shim + tweak 注进 SpringBoard
-- `lara/classes/watcher/EndorphinWatcher.swift` — `--tc-watcher` 脱离进程（`POSIX_SPAWN_SETSID`）：
-  bootstrap 跑激活链 → TCP `127.0.0.1:47211` 文本协议 `PING/STATUS/LOGS/INSPECT <path>/INSTALL <path>/INJECT/SHUTDOWN`；
-  `beginActivity` 保活；心跳 `<TCVirtualFS.root>/Runtime/watcher.heartbeat`；`ensureRunning()` 在 `dsready` 时拒绝 spawn
+- `lara/classes/watcher/EndorphinWatcher.swift` — watcher 守护进程：独立进程持有激活状态，
+  与主 App 通过本地 IPC 协调并互斥（协议细节见内部技术文档）
 - `lara/views/tweaks/TweaksView.swift`（Cyanide）— 加了 TweakCore 入口
 - 桥接头 `lara/lara-Bridging-Header.h` 加了 `classes/tc/{TCVirtualFS,TCDeb,TCInjector}.h`
 
@@ -65,7 +64,7 @@
      `ds_suspend_carrier()`**（否则切后台后被划掉 SIGKILL → 内核 `sbflush` panic，#94）
   2. `handleSceneBecameActive()` / `resumeAfterBackground()`：`ds_resume_carrier()` 失败（MTE carrier-only
      下打了就打不开）→ `ds_fini()` + 清 dsready/vfsready/sbxready/rcready/hasOffsets（回前台 = 未激活，点首页重跑）
-  3. `run()` 开头：`if EndorphinWatcher.ping(0.15)` → 拒跑（防止 watcher 与主 App 同时跑两条激活链）
+  3. `run()` 开头：watcher 占用时拒跑（防止 watcher 与主 App 同时跑两条激活链）
 - **Hvrizxn overlay**（`HVR_SHA=5887bee`）：复制 `Hvrizxn/TweakCore/{TCVirtualFS,TCDeb}.{h,m}` → `lara/classes/tc/`；
   `Tweaks/TweakCore{PathShim,Compat,Hook}.m` → `.build/tc-shims/`；构建成功后用
   `clang -arch arm64e -dynamiclib -framework Foundation` 编译进 `lara.app/TweakCoreShims/*.dylib`
@@ -85,7 +84,7 @@
 ```sh
 xcodebuild -version                     # 期望 Xcode 26.3 (17C529)
 xcodebuild -showsdks | grep iphoneos    # 期望 iphoneos27.3；没有 → 打开 Overtime 确认 Active 后重开终端
-export https_proxy=http://127.0.0.1:7897 http_proxy=http://127.0.0.1:7897 all_proxy=socks5://127.0.0.1:7897
+export https_proxy=http://127.0.0.1:<local-proxy-port> http_proxy=http://127.0.0.1:<local-proxy-port> all_proxy=socks5://127.0.0.1:<local-proxy-port>
 
 cd ~/lara-f2 && git pull
 bash scripts/build_ipa.sh 2>&1 | tail -25
@@ -98,7 +97,7 @@ cd ~/lara-f2/build && python3 -m http.server 8000     # 查 IP：ipconfig getifa
 # iPhone Safari: http://<MacIP>:8000/lara.ipa → LCSign 签名安装（或微信文件传输助手）
 ```
 - 手机与 Mac 已 CoreDevice 无线配对：`xcrun devicectl device install app --device <udid> <x.app>`；
-  证书在 iCloud Drive `Downloads/证书_00008150-001A2D460C85401C/`
+  证书在 iCloud Drive `Downloads/证书_<udid>/`
 - 先卸载旧版；关注 `TweakCoreShims/*.dylib` 是否被签名工具一起签（没签 → dlopen 返回 0）
 
 ## 5. 真机验证清单
@@ -162,7 +161,7 @@ B-3（ClockFontTool / DesktopMaterialTool / WeTypeSkinTool）→ A（SystemFontT
 - 后台一律 suspend carrier 后：**切后台回来要重新点激活**（MTE carrier-only 打不开载体）
 - 全局 `L()`/`LF()` 在 `lara/classes/Localization.swift`（Facet 代码里也有 `L(_:)`，搬时改名）
 - `lara/classes/tc/TC*`、`lara/classes/wq/WQHotdog.*` 等是构建时复制进来的，不在 git
-- `git` 代理已配 `http.proxy=http://127.0.0.1:7897`；代理端口 7897（Clash Verge）
+- `git` 代理已配 `http.proxy=http://127.0.0.1:<local-proxy-port>`；代理端口 <local-proxy-port>（Clash Verge）
 - 定时任务：每天 12:00（Asia/Shanghai）自动推 `ENDORPHIN.md` 触发 GitHub Actions（macOS runner 容量常爆，多数失败）
 - 许可：AGPL-3.0（lara-f2/lara）；GPL-3.0（Terminus、worse_query、Hvrizxn）、AGPL-3.0（Cyanide）、GPL-3.0-only（Facet）、
   MIT（zsign、OpenSSL、ZIPFoundation）。对外分发保持开源 + 署名。

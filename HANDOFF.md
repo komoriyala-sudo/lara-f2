@@ -37,7 +37,7 @@ AGPL-3.0；另含 Terminus GPL-3.0、worse_query GPL-3.0、Cyanide AGPL-3.0 的�
 
 - **Xcode 26.3**（17C529）+ **Overtime 3.1.1**（`Xcode 26.3 + macOS SDK 27.3`，`xcodebuild -showsdks` 里有 `iphoneos27.3`）
 - Swift 6.4.4 工具链（Overtime 装的 `~/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain`）
-- git 代理已配：`http.proxy = http://127.0.0.1:7897`（Clash Verge 端口）
+- git 代理已配：`http.proxy = http://127.0.0.1:<local-proxy-port>`（Clash Verge 端口）
 - 构建命令：
 
 ```sh
@@ -50,7 +50,7 @@ bash scripts/build_ipa.sh 2>&1 | tail -20
 - 真机安装/启动验证（无需 USB）：手机与这台 Mac 已 CoreDevice 无线配对，可用
   `xcrun devicectl device install app --device <udid> <x.app>` /
   `xcrun devicectl device process launch --device <udid> <bundleid>`；
-  签名证书在 iCloud Drive `Downloads/证书_00008150-001A2D460C85401C/`
+  签名证书在 iCloud Drive `Downloads/证书_<udid>/`
 - 失败：`build/lara.ipa` 是 xcodebuild 日志 → `grep -n "error:" build/lara.ipa | head -40`
 - **不要用 Xcode GUI 直接 Run**：链接参数（`-lzsign -lssl -lcrypto -lz`、`HEADER_SEARCH_PATHS` 加 `Vendor/zsign/include`、
   C++17/exceptions 等）是 `build_ipa.sh` 通过 xcodebuild 命令行覆盖传的，工程文件里没有
