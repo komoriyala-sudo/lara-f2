@@ -12,6 +12,9 @@ permissions:
 jobs:
   build:
     runs-on: macos-26
+    env:
+      REQUIRE_LDID: "1"
+      REQUIRE_SHIMS: "1"
 
     steps:
       - name: checkout
@@ -35,14 +38,26 @@ jobs:
           chmod +x scripts/build_ipa.sh
           ./scripts/build_ipa.sh
 
+      - name: validate ipa
+        run: python3 scripts/validate_ipa.py build/lara.ipa
+
+      - name: upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: |
+            build/xcodebuild.log
+            build/build-info.txt
+            build/lara.ipa.sha256
+          if-no-files-found: ignore
+
       - name: upload artifact (PR only)
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: lara-ipa
-          path: |
-            build/lara.ipa
-            build/xcodebuild.log
+          path: build/lara.ipa
 
       - name: upload release ipa
         if: github.event_name != 'pull_request'
@@ -68,6 +83,9 @@ jobs:
         with:
           name: release-ipa
           path: build/
+
+      - name: validate downloaded release ipa
+        run: REQUIRE_SHIMS=1 python3 scripts/validate_ipa.py build/lara.ipa
 
       - name: get last 12h commits
         run: |

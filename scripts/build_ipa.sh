@@ -7,8 +7,18 @@ ROOT="$PWD"
 # crash in autda/EXC_ARM_PAC_FAIL at launch. arm64 binaries carry no PAC and run fine
 # on arm64e hardware. Override with ARCH=arm64e once the toolchain is fixed.
 ARCH="${ARCH:-arm64}"
-rm -rf build/
 mkdir -p build
+[ -f build/xcodebuild.log ] && mv -f build/xcodebuild.log build/xcodebuild.prev.log
+rm -rf build/lara.xcarchive build/Payload
+# Preserve existing build/lara.ipa until a new IPA passes validation.
+
+die() { echo "::error::$*" >&2; exit 1; }
+
+verify_pin() {
+  local dir="$1" sha="$2" name="$3"
+  [ "$(git -C "$dir" rev-parse HEAD)" = "$sha" ] || die "$name HEAD != pinned $sha"
+  [ -z "$(git -C "$dir" status --porcelain)" ] || die "$name cache dirty: $dir"
+}
 
 # Optional mirror prefix for all GitHub clones, e.g.
 #   GITHUB_MIRROR=https://ghfast.top/https://github.com bash scripts/build_ipa.sh
@@ -41,13 +51,15 @@ if [ ! -d .build/zsign-src/.git ]; then
   git clone -q $GH_BASE/zhlynn/zsign.git .build/zsign-src
 fi
 git -C .build/zsign-src fetch -q --depth 1 origin "$ZSIGN_SHA" || true
-git -C .build/zsign-src checkout -q "$ZSIGN_SHA"
+git -C .build/zsign-src checkout -q "$ZSIGN_SHA" || die "zsign checkout $ZSIGN_SHA failed"
+verify_pin .build/zsign-src "$ZSIGN_SHA" zsign
 
 if [ ! -d .build/openssl-pkg/.git ]; then
   git clone -q --depth 1 $GH_BASE/krzyzanowskim/OpenSSL.git .build/openssl-pkg
 fi
 git -C .build/openssl-pkg fetch -q --depth 1 origin "$OPENSSL_SHA" || true
-git -C .build/openssl-pkg checkout -q "$OPENSSL_SHA" || true
+git -C .build/openssl-pkg checkout -q "$OPENSSL_SHA" || die "OpenSSL checkout $OPENSSL_SHA failed"
+verify_pin .build/openssl-pkg "$OPENSSL_SHA" OpenSSL
 
 cp .build/openssl-pkg/iphoneos/lib/libcrypto.a "$VENDOR/openssl/lib/"
 cp .build/openssl-pkg/iphoneos/lib/libssl.a "$VENDOR/openssl/lib/"
@@ -66,10 +78,15 @@ if [ ! -d .build/cyanide-src/.git ]; then
   git clone -q $GH_BASE/kolbicz/Cyanide-terminus.git .build/cyanide-src
 fi
 git -C .build/cyanide-src fetch -q --depth 1 origin "$CYANIDE_SHA" || true
-git -C .build/cyanide-src checkout -q "$CYANIDE_SHA" || true
+git -C .build/cyanide-src checkout -q "$CYANIDE_SHA" || die "Cyanide checkout $CYANIDE_SHA failed"
+verify_pin .build/cyanide-src "$CYANIDE_SHA" Cyanide
 mkdir -p lara/classes/wq
 for f in WQHotdog.h WQHotdog.m file_access.h file_access.m; do
-  sed '/LogTextView\.h/d' ".build/cyanide-src/Cyanide/utils/$f" > "lara/classes/wq/$f"
+  SRC=".build/cyanide-src/Cyanide/utils/$f"
+  [ -f "$SRC" ] || die "Cyanide overlay missing $SRC"
+  TMP="lara/classes/wq/$f.tmp.$$"
+  sed '/LogTextView\.h/d' "$SRC" > "$TMP" || { rm -f "$TMP"; die "Cyanide sed failed for $f"; }
+  mv -f "$TMP" "lara/classes/wq/$f"
 done
 echo "Vendored hotd0g (Cyanide)"
 echo
@@ -85,10 +102,11 @@ echo
 PROM_SHA="9c975a30f3692ed45c636d9cf4b77569424b92a4"
 if [ "${SKIP_PROMETHEUS:-0}" != "1" ]; then
   if [ ! -d .build/prom-src/.git ]; then
-    git clone -q -b lara-f2-bundle "$GH_BASE/yc2334756386-tech/Prometheus.git" .build/prom-src || true
+    git clone -q -b lara-f2-bundle "$GH_BASE/yc2334756386-tech/Prometheus.git" .build/prom-src || die "Prometheus clone failed"
   fi
   git -C .build/prom-src fetch -q --depth 1 origin "$PROM_SHA" || true
-  git -C .build/prom-src checkout -q "$PROM_SHA" || true
+  git -C .build/prom-src checkout -q "$PROM_SHA" || die "Prometheus checkout $PROM_SHA failed"
+  verify_pin .build/prom-src "$PROM_SHA" Prometheus
   for f in \
     lara/classes/SavedConfigStore.swift \
     lara/classes/fluidity/FluidityAnimationController.swift \
@@ -99,12 +117,12 @@ if [ "${SKIP_PROMETHEUS:-0}" != "1" ]; then
     lara/zh-Hans.lproj/Localizable.strings \
     lara/zh-Hant.lproj/Localizable.strings; do
     if [ -f ".build/prom-src/$f" ]; then
-      cp ".build/prom-src/$f" "$f"
+      cp ".build/prom-src/$f" "$f" || die "Prometheus overlay copy failed: $f"
     else
-      echo "WARN: Prometheus overlay missing $f"
+      die "Prometheus overlay missing $f"
     fi
   done
-  python3 scripts/patch_laramgr.py || true
+  python3 scripts/patch_laramgr.py || die "patch_laramgr failed"
   echo "Overlaid Prometheus features (fluidity wallpaper zoom, saved config, liquid glass state, localization 2370)"
 fi
 
@@ -117,16 +135,17 @@ fi
 HVR_SHA="5887bee71aa45bc2802197ff5d2390c94150e23b"
 if [ "${SKIP_TWEAKCORE:-0}" != "1" ]; then
   if [ ! -d .build/hvrizxn-src/.git ]; then
-    git clone -q "$GH_BASE/nyushagn12/Hvrizxn.git" .build/hvrizxn-src || true
+    git clone -q "$GH_BASE/nyushagn12/Hvrizxn.git" .build/hvrizxn-src || die "Hvrizxn clone failed"
   fi
   git -C .build/hvrizxn-src fetch -q --depth 1 origin "$HVR_SHA" || true
-  git -C .build/hvrizxn-src checkout -q "$HVR_SHA" || true
+  git -C .build/hvrizxn-src checkout -q "$HVR_SHA" || die "Hvrizxn checkout $HVR_SHA failed"
+  verify_pin .build/hvrizxn-src "$HVR_SHA" Hvrizxn
   mkdir -p lara/classes/tc .build/tc-shims
   for f in TCVirtualFS.h TCVirtualFS.m TCDeb.h TCDeb.m; do
-    cp ".build/hvrizxn-src/Hvrizxn/TweakCore/$f" "lara/classes/tc/$f" || echo "WARN: missing $f"
+    cp ".build/hvrizxn-src/Hvrizxn/TweakCore/$f" "lara/classes/tc/$f" || die "Hvrizxn overlay missing $f"
   done
   for f in TweakCorePathShim.m TweakCoreCompat.m TweakCoreHook.m; do
-    cp ".build/hvrizxn-src/Tweaks/$f" ".build/tc-shims/$f" || echo "WARN: missing $f"
+    cp ".build/hvrizxn-src/Tweaks/$f" ".build/tc-shims/$f" || die "Hvrizxn shim source missing $f"
   done
   echo "Vendored TweakCore (TCVirtualFS, TCDeb, shims)"
 fi
@@ -211,10 +230,9 @@ xcodebuild \
 XCODE_RC=$?
 set -e
 if [ "$XCODE_RC" -ne 0 ]; then
-  echo "::error::xcodebuild failed ($XCODE_RC); log is uploaded as lara.ipa"
+  echo "::error::xcodebuild failed ($XCODE_RC); log saved at build/xcodebuild.log" >&2
   tail -80 "$PWD/build/xcodebuild.log" || true
-  cp "$PWD/build/xcodebuild.log" "$PWD/build/lara.ipa"
-  exit 0
+  exit "$XCODE_RC"
 fi
 
 APP_PATH="$PWD/build/lara.xcarchive/Products/Applications/lara.app"
@@ -229,7 +247,8 @@ cp -R "$APP_PATH" "$PWD/build/Payload/"
 plutil -replace UIFileSharingEnabled -bool YES "$PWD/build/Payload/lara.app/Info.plist"
 
 # TweakCore shims: compile with clang (arm64e so SpringBoard can dlopen them)
-if [ -d .build/tc-shims ]; then
+if [ "${SKIP_TWEAKCORE:-0}" != "1" ]; then
+  [ -d .build/tc-shims ] || die "tc-shims missing (TweakCore overlay incomplete)"
   SHIMDIR="$PWD/build/Payload/lara.app/TweakCoreShims"
   mkdir -p "$SHIMDIR"
   for name in TweakCorePathShim TweakCoreCompat TweakCoreHook; do
@@ -237,17 +256,31 @@ if [ -d .build/tc-shims ]; then
       -isysroot "$SDK" -dynamiclib -fobjc-arc -O2 \
       -framework Foundation \
       ".build/tc-shims/$name.m" -o "$SHIMDIR/$name.dylib" \
-      || echo "WARN: shim $name failed to build"
+      || die "shim $name failed to build"
+    [ -f "$SHIMDIR/$name.dylib" ] || die "shim missing after build: $name.dylib"
   done
   ls -l "$SHIMDIR" || true
+else
+  # Never package stale shims from a previous build when TweakCore is skipped.
+  rm -rf "$PWD/build/Payload/lara.app/TweakCoreShims"
 fi
 
 if command -v ldid >/dev/null 2>&1; then
   ldid -SConfig/lara.entitlements "$PWD/build/Payload/lara.app/lara"
+  echo "ldid=sealed" > build/build-info.txt
+elif [ "${REQUIRE_LDID:-0}" = "1" ]; then
+  die "ldid required (REQUIRE_LDID=1) but not found"
 else
   echo "ldid not found: packaging unsigned IPA without an entitlement seal"
+  echo "ldid=absent-unsigned" > build/build-info.txt
 fi
-(cd "$PWD/build" && /usr/bin/zip -qry lara.ipa Payload)
+
+TMP_IPA="$PWD/build/.lara.ipa.tmp.$$"
+rm -f "$TMP_IPA"
+(cd "$PWD/build" && /usr/bin/zip -qry "$TMP_IPA" Payload) || { rm -f "$TMP_IPA"; die "zip failed"; }
+python3 scripts/validate_ipa.py "$TMP_IPA" || { rm -f "$TMP_IPA"; die "IPA validation failed; previous build/lara.ipa untouched"; }
+mv -f "$TMP_IPA" "$PWD/build/lara.ipa"
+shasum -a 256 build/lara.ipa | tee build/lara.ipa.sha256
 
 echo
 echo "build successful!"

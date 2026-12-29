@@ -4,10 +4,14 @@ task:
     image: ghcr.io/cirruslabs/macos-runner:latest
   timeout_in: 90m
   install_script:
-    - brew install ldid || true
+    - brew install ldid
+  env:
+    REQUIRE_LDID: "1"
+    REQUIRE_SHIMS: "1"
   build_script:
     - chmod +x scripts/build_ipa.sh
     - ./scripts/build_ipa.sh
+    - python3 scripts/validate_ipa.py build/lara.ipa
   artifacts:
     path: build/lara.ipa
     name: Endorphin.ipa

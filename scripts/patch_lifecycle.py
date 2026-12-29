@@ -118,25 +118,42 @@ RUN_NEW = """    func run(completion: ((Bool) -> Void)? = nil) {
 def main() -> int:
     s = TARGET.read_text()
     if "Endorphin: always close the socket carrier on background" in s:
-        print("patch_lifecycle: already applied")
+        missing = []
+        if "EndorphinWatcher.ping(0.15)" not in s:
+            missing.append("run() watcher guard")
+        if "carrier resume failed (\\(rr)); full reset" not in s:
+            missing.append("handleSceneBecameActive failure reset")
+        if "carrier resume failed (\\(result)); full reset" not in s:
+            missing.append("resumeAfterBackground failure reset")
+        if missing:
+            print("patch_lifecycle: ERROR partial state detected:", ", ".join(missing), file=sys.stderr)
+            return 1
+        print("patch_lifecycle: already applied (all markers verified)")
         return 0
 
-    s, n = SUSPEND_RE.subn(SUSPEND_NEW, s, count=1)
-    if n != 1:
-        print("patch_lifecycle: WARN anchor not found: suspendForBackground carrier")
+    errors = []
+    if len(SUSPEND_RE.findall(s)) != 1:
+        errors.append("suspendForBackground carrier")
+    else:
+        s, _ = SUSPEND_RE.subn(SUSPEND_NEW, s, count=1)
     if "EndorphinWatcher.ping(0.15)" not in s:
-        if RUN_OLD in s:
+        if s.count(RUN_OLD) == 1:
             s = s.replace(RUN_OLD, RUN_NEW, 1)
         else:
-            print("patch_lifecycle: WARN anchor not found: run() watcher guard")
-    if OLD_FAST in s:
+            errors.append("run() watcher guard")
+    if s.count(OLD_FAST) == 1:
         s = s.replace(OLD_FAST, NEW_FAST, 1)
     else:
-        print("patch_lifecycle: WARN anchor not found: handleSceneBecameActive failure")
-    if OLD_RESUME in s:
+        errors.append("handleSceneBecameActive failure")
+    if s.count(OLD_RESUME) == 1:
         s = s.replace(OLD_RESUME, NEW_RESUME, 1)
     else:
-        print("patch_lifecycle: WARN anchor not found: resumeAfterBackground failure")
+        errors.append("resumeAfterBackground failure")
+
+    if errors:
+        for err in errors:
+            print("patch_lifecycle: ERROR anchor not found or ambiguous:", err, file=sys.stderr)
+        return 1
 
     TARGET.write_text(s)
     print("patch_lifecycle: carrier suspend + resume-failure reset applied")
