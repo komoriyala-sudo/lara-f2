@@ -4,9 +4,11 @@
 //
 //  WQ Files-style file manager page: files (browse / go to path / favorites /
 //  recent), apps (data containers), cleaner (cache scan + clean).
+//  Also offers a one-tap download of the FilzaJailed27 (Filza 5.0.1 injected) IPA.
 //
 
 import SwiftUI
+import Foundation
 
 struct FMPath: Hashable {
     let path: String
@@ -31,6 +33,9 @@ struct FileManagerView: View {
     @State private var cacheScanning: Bool = false
     @State private var cacheSelected: Set<String> = []
     @State private var cacheMsg: String = ""
+
+    @State private var filzaDownloading: Bool = false
+    @State private var filzaStatus: String = ""
 
     struct AppEntry: Identifiable, Hashable {
         let id: String
@@ -142,6 +147,31 @@ struct FileManagerView: View {
                         Label(loc.name, systemImage: "folder")
                     }
                 }
+            }
+
+            Section {
+                Button {
+                    downloadFilzaInjected()
+                } label: {
+                    HStack(spacing: 8) {
+                        if filzaDownloading {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                        Text(filzaDownloading ? "下载中…" : "下载 FilzaJailed27.ipa")
+                    }
+                }
+                .disabled(filzaDownloading)
+                if !filzaStatus.isEmpty {
+                    Text(filzaStatus)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            } header: {
+                Label("Filza 注入版 5.0.1（FilzaJailed27）", systemImage: "folder.badge.gearshape")
+            } footer: {
+                Text("34306/FilzaJailed27 v3.8 · iOS 27.0–27.2.1 · A13–A20 Pro · Filza 5.0.1 + 沙盒逃逸注入（未签名）。下载后自动设为「签名」页的 IPA，去签名安装。")
+                    .font(.caption2)
             }
 
             if !favs.isEmpty {
@@ -284,6 +314,47 @@ struct FileManagerView: View {
     }
 
     // MARK: - Helpers
+
+    private func downloadFilzaInjected() {
+        guard !filzaDownloading else { return }
+        filzaDownloading = true
+        filzaStatus = "下载 FilzaJailed27.ipa…"
+        guard let url = URL(string: "https://github.com/34306/FilzaJailed27/releases/download/3.8/FilzaJailed27.ipa") else {
+            filzaStatus = "URL 无效"
+            filzaDownloading = false
+            return
+        }
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let dir = docs.appendingPathComponent("Endorphin/IPA", isDirectory: true)
+        if !fm.fileExists(atPath: dir.path) {
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        let dest = dir.appendingPathComponent("FilzaJailed27.ipa")
+        URLSession.shared.downloadTask(with: url) { tmp, _, err in
+            var newStatus = ""
+            var ok = false
+            if let tmp = tmp {
+                do {
+                    try? fm.removeItem(at: dest)
+                    try fm.moveItem(at: tmp, to: dest)
+                    newStatus = "已下载到 Documents/Endorphin/IPA/FilzaJailed27.ipa，并已设为「签名」页的 IPA"
+                    ok = true
+                } catch {
+                    newStatus = "保存失败：\(error.localizedDescription)"
+                }
+            } else {
+                newStatus = "下载失败：\(err?.localizedDescription ?? "未知错误")"
+            }
+            DispatchQueue.main.async {
+                filzaStatus = newStatus
+                filzaDownloading = false
+                if ok {
+                    UserDefaults.standard.set(dest.path, forKey: "sign.ipaPath")
+                }
+            }
+        }.resume()
+    }
 
     private func normPath(_ raw: String) -> String {
         let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
