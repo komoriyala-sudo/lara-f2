@@ -115,6 +115,11 @@ struct TweaksView: View {
                 .disabled(!mgr.dsready)
         }
 
+        Section(header: HeaderLabel(text: "TweakCore", icon: "shippingbox.fill")) {
+            NavigationLink("TweakCore (deb 包管理器)", destination: TweakCoreView())
+                .disabled(!mgr.dsready)
+        }
+
         Section(header: HeaderLabel(text: "Broken", icon: "exclamationmark.triangle.fill")) {
             NavigationLink("DarkBoard", destination: DarkBoardView())
                 .disabled(true)
