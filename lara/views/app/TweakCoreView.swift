@@ -3,8 +3,8 @@
 //  Endorphin
 //
 //  TweakCore (ported from nyushagn12/Hvrizxn): .deb package installer on a
-//  virtual /var/jb rootfs, registered-tweak list, and RemoteCall-based
-//  injection into SpringBoard.
+//  virtual /var/jb rootfs, registered-tweak list, RemoteCall-based injection
+//  into SpringBoard, and the detached watcher daemon controls.
 //
 
 import SwiftUI
@@ -20,6 +20,7 @@ struct TweakCoreView: View {
     @State private var busy: Bool = false
     @State private var showImporter: Bool = false
     @State private var alertText: String = ""
+    @State private var watcherMsg: String = ""
 
     var body: some View {
         List {
@@ -123,6 +124,27 @@ struct TweakCoreView: View {
                 }
             } header: {
                 Label("注入", systemImage: "syringe")
+            }
+
+            Section {
+                Button("启动 / 检查 watcher 守护进程") {
+                    watcherMsg = "检查中…"
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let msg = EndorphinWatcher.ensureRunning()
+                        DispatchQueue.main.async { watcherMsg = msg }
+                    }
+                }
+                .disabled(busy)
+                if !watcherMsg.isEmpty {
+                    Text(watcherMsg)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            } header: {
+                Label("守护进程（watcher）", systemImage: "bolt.badge.clock")
+            } footer: {
+                Text("以 --tc-watcher 参数 spawn 一个脱离的自身副本（POSIX_SPAWN_SETSID），它在后台跑完整激活链并监听 127.0.0.1:47211（PING/STATUS/LOGS/INSPECT/INSTALL/INJECT/SHUTDOWN）；App 被杀后 KRW 会话仍留在 watcher 里。")
+                    .font(.caption2)
             }
 
             if !logText.isEmpty {
