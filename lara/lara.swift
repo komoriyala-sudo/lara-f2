@@ -4,7 +4,7 @@
 //
 //  Created by ruter on 23.03.26.
 //
-//  Endorphin: personal build (Home / Cyanide / Sign / KRW / Files / Gestalt / Settings).
+//  Endorphin: six-tab personal build (Home / Cyanide / Sign / KRW / Gestalt / Settings).
 //  Upstream lara-f2 CLI autorun hooks were trimmed out of this fork.
 //
 
@@ -35,10 +35,7 @@ struct lara: App {
         weonadebugbuild_pjbweouttahereexclamationmark = true
         #endif
 
-        // fix file picker
-        let fixMethod = class_getInstanceMethod(UIDocumentPickerViewController.self, #selector(UIDocumentPickerViewController.fix_init(forOpeningContentTypes:asCopy:)))!
-        let origMethod = class_getInstanceMethod(UIDocumentPickerViewController.self, #selector(UIDocumentPickerViewController.init(forOpeningContentTypes:asCopy:)))!
-        method_exchangeImplementations(origMethod, fixMethod)
+        // (document picker swizzle removed: the Swift category crashed on dyld load)
 
         if keepalive {
             toggleka()
@@ -188,13 +185,6 @@ struct lara: App {
         guard task != .invalid else { return }
         UIApplication.shared.endBackgroundTask(task)
         task = .invalid
-    }
-}
-
-// file picker fixes
-extension UIDocumentPickerViewController {
-    @objc func fix_init(forOpeningContentTypes contentTypes: [UTType], asCopy: Bool) -> UIDocumentPickerViewController {
-        return fix_init(forOpeningContentTypes: contentTypes, asCopy: true)
     }
 }
 
