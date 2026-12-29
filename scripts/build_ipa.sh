@@ -2,6 +2,11 @@
 set -euo pipefail
 
 ROOT="$PWD"
+# Target arm64 (not arm64e): the open-source Swift 6.4.4 toolchain used here emits
+# incomplete pointer-authentication code for arm64e, which makes the device runtime
+# crash in autda/EXC_ARM_PAC_FAIL at launch. arm64 binaries carry no PAC and run fine
+# on arm64e hardware. Override with ARCH=arm64e once the toolchain is fixed.
+ARCH="${ARCH:-arm64}"
 rm -rf build/
 mkdir -p build
 
@@ -70,7 +75,7 @@ echo "Vendored hotd0g (Cyanide)"
 echo
 
 # ---------------------------------------------------------------------------
-# Compile zsign + shim for arm64e
+# Compile zsign + shim for $ARCH
 # ---------------------------------------------------------------------------
 SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
 INC="-I$VENDOR/openssl/include"
@@ -87,11 +92,11 @@ compile_one() {
   local obj="$2"
   case "$src" in
     *.c)
-      xcrun --sdk iphoneos clang -c "$src" -arch arm64e -isysroot "$SDK" \
+      xcrun --sdk iphoneos clang -c "$src" -arch "$ARCH" -isysroot "$SDK" \
         -miphoneos-version-min=16.0 -O2 -fPIC -DNDEBUG -std=gnu11 $INC -o "$obj"
       ;;
     *)
-      xcrun --sdk iphoneos clang++ -c "$src" -arch arm64e -isysroot "$SDK" \
+      xcrun --sdk iphoneos clang++ -c "$src" -arch "$ARCH" -isysroot "$SDK" \
         -miphoneos-version-min=16.0 -O2 -fPIC -DNDEBUG -std=c++17 \
         -fexceptions -frtti $INC -o "$obj"
       ;;
@@ -133,7 +138,7 @@ xcodebuild \
   -scheme lara \
   -configuration Debug \
   -sdk iphoneos \
-  -arch arm64e \
+  -arch "$ARCH" \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \

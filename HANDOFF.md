@@ -29,7 +29,9 @@ AGPL-3.0；另含 Terminus GPL-3.0、worse_query GPL-3.0、Cyanide AGPL-3.0 的�
   检测到 Xcode 26 时自动打 Terminus `HOST_VM_INFO64` 兼容补丁；ldid 可选；
   `GITHUB_MIRROR=https://ghfast.top/https://github.com` 可选加速；失败时把 xcodebuild 日志写到 `build/lara.ipa`
 - **Xcode 26 兼容修复已推送**：`SecIdentity` CF 转换、`extern "C"` 修饰（`worse_query` / `wq_hotdog_token` / `SecTask`）、
-  ObjC++ 的 `NSProcessInfo`、删除 `UIDocumentPickerViewController` 的 Swift category（**待重建验证，见下**）
+  ObjC++ 的 `NSProcessInfo`、删除 `UIDocumentPickerViewController` 的 Swift category
+- **启动崩溃已定位并修复（见下）**：开源 Swift 6.4.4 工具链 arm64e ptrauth 代码生成不完整；
+  构建改为 arm64
 
 ## 构建环境（这台黑苹果）
 
@@ -44,7 +46,11 @@ git pull
 bash scripts/build_ipa.sh 2>&1 | tail -20
 ```
 
-- 成功：`build/lara.ipa`（19 MB 左右）
+- 成功：`build/lara.ipa`（19 MB 左右，**arm64**；`ARCH=arm64e` 仅用于工具链修好后的回归）
+- 真机安装/启动验证（无需 USB）：手机与这台 Mac 已 CoreDevice 无线配对，可用
+  `xcrun devicectl device install app --device <udid> <x.app>` /
+  `xcrun devicectl device process launch --device <udid> <bundleid>`；
+  签名证书在 iCloud Drive `Downloads/证书_00008150-001A2D460C85401C/`
 - 失败：`build/lara.ipa` 是 xcodebuild 日志 → `grep -n "error:" build/lara.ipa | head -40`
 - **不要用 Xcode GUI 直接 Run**：链接参数（`-lzsign -lssl -lcrypto -lz`、`HEADER_SEARCH_PATHS` 加 `Vendor/zsign/include`、
   C++17/exceptions 等）是 `build_ipa.sh` 通过 xcodebuild 命令行覆盖传的，工程文件里没有
@@ -55,15 +61,32 @@ bash scripts/build_ipa.sh 2>&1 | tail -20
 - LCSign：导入 p12 + mobileprovision → 选 IPA → 签名 → 安装（或 AltStore/SideStore）
 - 注意：**worse_query 需要描述文件里带 App Group**；没有时回退 hotd0g 或依赖 KRW 的 VFS/SBX
 
-## 立即要验证的事（上次崩溃）
+## 启动崩溃：根因与修复（2026-12-29 晚，已验证）
 
-- 上一版 IPA 启动闪退：`EXC_ARM_PAC_FAIL`，dyld 加载 Swift category
-  `UIDocumentPickerViewController_$_lara` 时触发（category 来自旧的文件选择器 swizzle）
-- 已推送修复：**删除了该 Swift category 和 swizzle 调用**（commit `8063d67`）
-- 需要：`git pull` → `bash scripts/build_ipa.sh` → 重签、安装 → 打开验证
-  - 能打开 → 测首页激活链、KRW 页、Cyanide tweaks、文件页、Gestalt
-  - 又闪退 → 看新 `.ips`：若仍是别的 Swift category，那就是 Swift 6.4 + iOS 27.3 SDK 的 category 在 27.0.1
-    上普遍问题，把 swizzle 改成 ObjC（放在 `.m` 里）再试
+- 之前怀疑的 Swift category（`UIDocumentPickerViewController`）**不是根因**；删掉后仍 `EXC_ARM_PAC_FAIL`。
+- 真实根因：构建用的是 Overtime 安装的**开源 Swift 6.4.4 工具链**
+  （`~/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain`），
+  它的 arm64e 指针认证代码生成不完整（对应 swiftlang/swift PR #93528，尚未合入）：
+  设备系统运行时（libobjc `readClass` / libswiftCore `swift_getSingletonMetadata`）
+  用 `autda` 校验类/类型元数据指针，而开源编译器生成的代码没有签名 → 启动即 PAC 失败。
+  崩溃报告里 Faulting 地址 `0xdac11a30` 只是 `autda x16, x17` 的指令编码，不是数据地址。
+- 最小 UIKit App 对照实验（真机 iPhone 17 / iOS 27.0.1）：
+  - 开源 Swift 6.4.4 + SDK 27.3 + arm64e：启动崩
+  - 开源 Swift 6.4.4 + SDK 26.2 + arm64e：启动崩
+  - Xcode 自带 Swift 6.2.4 + SDK 26.2 + arm64e：正常
+  - 开源 Swift 6.4.4 + SDK 27.3 + **arm64**：正常
+- 修复（已提交）：`scripts/build_ipa.sh` 默认构建 **arm64**（`ARCH="${ARCH:-arm64}"`）。
+  arm64 机器码不生成 PAC 指令，arm64e 设备可直接运行，且继续用 SDK 27.3。
+  同时把 `pac.m` / `rc.m` 里依赖编译期 ptrauth 宏的地方改成硬编码判别值
+  （arm64 编译时 `ptrauth_string_discriminator` 会变成 0）。
+- 验证：新 `build/lara.ipa`（arm64，19.3 MB）用 iCloud 里的 p12 + 描述文件经 zsign 重签，
+  通过 `xcrun devicectl`（手机与这台 Mac 已 CoreDevice 无线配对）安装到 iPhone 17，
+  launch 后进程持续存活、无新崩溃日志。
+- **不要**在没有修好的工具链上切回 `ARCH=arm64e`；等开源 Swift 合入 ptrauth 修复
+  （或换用 Apple 自带 Swift 工具链）后再考虑。
+- 以下功能项仍待真机上逐项点验：首页激活链（ANE KRW → VFS → SBX → RemoteCall）、
+  KRW 页 kread/kwrite、Cyanide tweaks、文件页（WQAccessBridge）、Gestalt、
+  签名页 zsign 重签产出 `signed.ipa`、去掉 swizzle 后的 `.fileImporter` 选 p12/描述文件/IPA。
 
 ## 待办 / 后续方向
 
