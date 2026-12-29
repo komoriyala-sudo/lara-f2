@@ -3,10 +3,12 @@
 
 Called from scripts/build_ipa.sh after the Prometheus overlay has been copied in
 (lara/classes/SavedConfigStore.swift). Idempotent: does nothing if already wired.
+Also chains scripts/patch_lifecycle.py (background carrier suspension fix).
 """
 
 import pathlib
 import re
+import subprocess
 import sys
 
 TARGET = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "lara/classes/laramgr.swift")
@@ -19,10 +21,21 @@ def sub1(pattern, repl, text, label):
     return new
 
 
+def run_lifecycle_patch() -> None:
+    lifecycle = pathlib.Path(__file__).with_name("patch_lifecycle.py")
+    if not lifecycle.exists():
+        return
+    try:
+        subprocess.run([sys.executable, str(lifecycle)], check=False)
+    except Exception as exc:  # pragma: no cover
+        print("patch_laramgr: lifecycle patch skipped:", exc)
+
+
 def main() -> int:
     s = TARGET.read_text()
     if "SavedConfigStore.shared.record" in s:
         print("patch_laramgr: already wired")
+        run_lifecycle_patch()
         return 0
 
     # 1) capture source bytes once in the (target:source:) overload
@@ -57,6 +70,7 @@ def main() -> int:
 
     TARGET.write_text(s)
     print("patch_laramgr: wired", s.count("SavedConfigStore.shared.record"), "record call(s)")
+    run_lifecycle_patch()
     return 0
 
 
