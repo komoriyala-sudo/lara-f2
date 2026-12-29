@@ -248,7 +248,8 @@ struct SignView: View {
             appendLog(certSummary)
             return
         }
-        if let identity = first[kSecImportItemIdentity as String] as? SecIdentity {
+        if let identityAny = first[kSecImportItemIdentity as String] {
+            let identity = identityAny as! SecIdentity
             var cert: SecCertificate?
             SecIdentityCopyCertificate(identity, &cert)
             if let cert {
