@@ -75,6 +75,40 @@ echo "Vendored hotd0g (Cyanide)"
 echo
 
 # ---------------------------------------------------------------------------
+# Overlay features from Prometheus (lara-f2-bundle, GPL-3.0):
+#   - Fluidity wallpaper zoom
+#   - SavedConfigStore (replay saved file overwrites / "Apply Saved Config")
+#   - LiquidGlassStateStore (saved Liquid Glass selections)
+#   - 2370-entry trilingual Localizable.strings
+# Set SKIP_PROMETHEUS=1 to skip the overlay.
+# ---------------------------------------------------------------------------
+PROM_SHA="9c975a30f3692ed45c636d9cf4b77569424b92a4"
+if [ "${SKIP_PROMETHEUS:-0}" != "1" ]; then
+  if [ ! -d .build/prom-src/.git ]; then
+    git clone -q -b lara-f2-bundle "$GH_BASE/yc2334756386-tech/Prometheus.git" .build/prom-src || true
+  fi
+  git -C .build/prom-src fetch -q --depth 1 origin "$PROM_SHA" || true
+  git -C .build/prom-src checkout -q "$PROM_SHA" || true
+  for f in \
+    lara/classes/SavedConfigStore.swift \
+    lara/classes/fluidity/FluidityAnimationController.swift \
+    lara/views/tweaks/fluidity/FluidityTweakView.swift \
+    lara/views/tweaks/liquidglass/LiquidGlassStateStore.swift \
+    lara/views/tweaks/liquidglass/LiquidGlassView.swift \
+    lara/en.lproj/Localizable.strings \
+    lara/zh-Hans.lproj/Localizable.strings \
+    lara/zh-Hant.lproj/Localizable.strings; do
+    if [ -f ".build/prom-src/$f" ]; then
+      cp ".build/prom-src/$f" "$f"
+    else
+      echo "WARN: Prometheus overlay missing $f"
+    fi
+  done
+  python3 scripts/patch_laramgr.py || true
+  echo "Overlaid Prometheus features (fluidity wallpaper zoom, saved config, liquid glass state, localization 2370)"
+fi
+
+# ---------------------------------------------------------------------------
 # Compile zsign + shim for $ARCH
 # ---------------------------------------------------------------------------
 SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
