@@ -8,4 +8,4 @@ Built unsigned by the repository's `build` workflow and published to the `nightl
 - Sandbox escape: worse_query + hotd0g (Cyanide).
 - Xcode 26 SDK compat patches for the Terminus HOST_VM_INFO64 layout.
 
-Retry 1 after macOS arm64 runner capacity outage.
+Retry 2 — 2026-12-29T12:00+08:00 (scheduled noon retry, US night).
