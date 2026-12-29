@@ -5,6 +5,13 @@ ROOT="$PWD"
 rm -rf build/
 mkdir -p build
 
+# Optional mirror prefix for all GitHub clones, e.g.
+#   GITHUB_MIRROR=https://ghfast.top/https://github.com bash scripts/build_ipa.sh
+GH_BASE="https://github.com"
+if [ -n "${GITHUB_MIRROR:-}" ]; then
+  GH_BASE="${GITHUB_MIRROR%/}"
+fi
+
 echo "Build Started!"
 echo
 
@@ -26,13 +33,13 @@ ZSIGN_SHA="9299685bab7ef99827e06e5dfda93af747386590"
 OPENSSL_SHA="6ae3de822bc07aaccda6180a3ef1f20b7c16b822"
 
 if [ ! -d .build/zsign-src/.git ]; then
-  git clone -q https://github.com/zhlynn/zsign.git .build/zsign-src
+  git clone -q $GH_BASE/zhlynn/zsign.git .build/zsign-src
 fi
 git -C .build/zsign-src fetch -q --depth 1 origin "$ZSIGN_SHA" || true
 git -C .build/zsign-src checkout -q "$ZSIGN_SHA"
 
 if [ ! -d .build/openssl-pkg/.git ]; then
-  git clone -q --depth 1 https://github.com/krzyzanowskim/OpenSSL.git .build/openssl-pkg
+  git clone -q --depth 1 $GH_BASE/krzyzanowskim/OpenSSL.git .build/openssl-pkg
 fi
 git -C .build/openssl-pkg fetch -q --depth 1 origin "$OPENSSL_SHA" || true
 git -C .build/openssl-pkg checkout -q "$OPENSSL_SHA" || true
@@ -51,7 +58,7 @@ echo
 # ---------------------------------------------------------------------------
 CYANIDE_SHA="b068b6151e111feb7f6e4a3a83774b51c9ce54e4"
 if [ ! -d .build/cyanide-src/.git ]; then
-  git clone -q https://github.com/kolbicz/Cyanide-terminus.git .build/cyanide-src
+  git clone -q $GH_BASE/kolbicz/Cyanide-terminus.git .build/cyanide-src
 fi
 git -C .build/cyanide-src fetch -q --depth 1 origin "$CYANIDE_SHA" || true
 git -C .build/cyanide-src checkout -q "$CYANIDE_SHA" || true
