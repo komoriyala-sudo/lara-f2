@@ -26,6 +26,9 @@
 #import "classes/TweakLoader.h"
 #import "classes/ZSignBridge.h"
 #import "classes/wq/WQAccessBridge.h"
+#import "classes/tc/TCVirtualFS.h"
+#import "classes/tc/TCDeb.h"
+#import "classes/tc/TCInjector.h"
 void cy_clear_external_proc(void);
 void cy_clear_external_proc_preserving_theme(bool preserveTheme);
 void cy_clear_external_proc_if_matches(RemoteCall * _Nullable proc, bool preserveTheme);
