@@ -4,6 +4,7 @@
 //
 //  Dopamine-style home screen: one big activation button, status chips,
 //  live log tail. Drives the exploit chain: KRW -> VFS -> SBX -> RemoteCall.
+//  Also has "应用已保存配置" (replay saved file overwrites + Liquid Glass + Fluidity).
 //
 
 import SwiftUI
@@ -23,6 +24,10 @@ struct EndorphinHomeView: View {
     @State private var stageNote: String = ""
     @State private var fetchingProfile: Bool = false
     @State private var chainRunning: Bool = false
+    @StateObject private var savedFluidity = FluidityAnimationController()
+    @State private var savedConfigRunning: Bool = false
+    @State private var savedConfigAlert: Bool = false
+    @State private var savedConfigMessage: String = ""
 
     private var progress: Double {
         if mgr.dsrunning { return max(0.03, min(1.0, mgr.dsprogress)) }
@@ -58,6 +63,7 @@ struct EndorphinHomeView: View {
                     statusText
                     logTail
                     footerButtons
+                    savedConfigSection
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 14)
@@ -65,6 +71,14 @@ struct EndorphinHomeView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .alert("已保存配置", isPresented: $savedConfigAlert) {
+            Button("注销") {
+                mgr.respring()
+            }
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(savedConfigMessage)
+        }
     }
 
     private var header: some View {
@@ -188,6 +202,99 @@ struct EndorphinHomeView: View {
                     .foregroundColor(.white.opacity(0.85))
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - Saved config replay (SavedConfigStore + LiquidGlassStateStore + Fluidity)
+
+    private var savedConfigSection: some View {
+        VStack(spacing: 6) {
+            Button {
+                applySavedConfiguration()
+            } label: {
+                HStack(spacing: 8) {
+                    if savedConfigRunning {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                    Text("应用已保存配置")
+                        .font(.footnote.weight(.semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.07)))
+                .foregroundColor(.white.opacity(0.88))
+            }
+            .buttonStyle(.plain)
+            .disabled(savedConfigRunning || !mgr.dsready || !(mgr.vfsready || mgr.sbxready))
+
+            Text("重放上次成功应用的文件修改 + Liquid Glass + Fluidity（需先激活并初始化系统/VFS）")
+                .font(.caption2)
+                .foregroundColor(.white.opacity(0.42))
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private func applySavedConfiguration() {
+        guard !savedConfigRunning else { return }
+        savedConfigRunning = true
+
+        let defaults = UserDefaults.standard
+        let fluidEnabled = defaults.object(forKey: "fluidityEnabled") == nil
+            ? true
+            : defaults.bool(forKey: "fluidityEnabled")
+        let openSpeed = defaults.object(forKey: "fluidityOpenSpeed") == nil
+            ? 0.70
+            : defaults.double(forKey: "fluidityOpenSpeed")
+        let closeSpeed = defaults.object(forKey: "fluidityCloseSpeed") == nil
+            ? 0.70
+            : defaults.double(forKey: "fluidityCloseSpeed")
+        let syncHome = defaults.object(forKey: "fluiditySyncHome") == nil
+            ? true
+            : defaults.bool(forKey: "fluiditySyncHome")
+        let wallpaperZoom = defaults.bool(forKey: "fluidityWallpaperZoom")
+        let fluidConfigured =
+            defaults.bool(forKey: "fluidityConfigured") ||
+            defaults.object(forKey: "fluidityEnabled") != nil ||
+            defaults.object(forKey: "fluidityOpenSpeed") != nil ||
+            defaults.object(forKey: "fluidityCloseSpeed") != nil ||
+            defaults.object(forKey: "fluiditySyncHome") != nil ||
+            defaults.object(forKey: "fluidityWallpaperZoom") != nil
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let fileResult = SavedConfigStore.shared.apply(mgr: mgr)
+            let liquidGlass = LiquidGlassStateStore.applySaved(mgr: mgr)
+
+            DispatchQueue.main.async {
+                var lines: [String] = []
+                if fileResult.ok || fileResult.succeeded > 0 || fileResult.failed > 0 || fileResult.skipped > 0 {
+                    lines.append(fileResult.message)
+                }
+                if !liquidGlass.message.isEmpty {
+                    lines.append(liquidGlass.message)
+                }
+                if fluidConfigured {
+                    if mgr.rcready && !savedFluidity.running {
+                        savedFluidity.apply(
+                            mgr: mgr,
+                            enabled: fluidEnabled,
+                            openSpeed: openSpeed,
+                            closeSpeed: closeSpeed,
+                            syncHome: syncHome,
+                            wallpaperZoom: wallpaperZoom
+                        )
+                        lines.append("已重放保存的 Fluidity 动画/壁纸设置")
+                    } else {
+                        lines.append("RemoteCall 未就绪，跳过 Fluidity 设置")
+                    }
+                }
+                if lines.isEmpty {
+                    lines.append("还没有可重放的已保存配置")
+                }
+                savedConfigMessage = lines.joined(separator: "\n")
+                savedConfigAlert = true
+                savedConfigRunning = false
+            }
         }
     }
 
