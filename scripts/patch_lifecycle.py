@@ -10,6 +10,8 @@ installed -> kernel panic in sbflush (#94).  This patch:
   2. handleSceneBecameActive() / resumeAfterBackground(): if the carrier cannot
      be reopened (expected in carrier-only mode) tear down with ds_fini() and
      reset the state so the home button runs the exploit again.
+  3. run(): refuse to start a second exploit chain while the watcher daemon owns
+     the KRW session (EndorphinWatcher.ping()).
 
 Idempotent; called from scripts/build_ipa.sh (via patch_laramgr.py).
 """
@@ -97,6 +99,21 @@ NEW_RESUME = '''                // Endorphin: the carrier was closed on backgrou
                 return
 '''
 
+RUN_OLD = """    func run(completion: ((Bool) -> Void)? = nil) {
+        guard !dsrunning, !lifecycleTeardownInFlight else {
+"""
+
+RUN_NEW = """    func run(completion: ((Bool) -> Void)? = nil) {
+        // Endorphin: a live watcher already owns the KRW session; never start a
+        // second exploit chain in this process.
+        if EndorphinWatcher.ping(0.15) {
+            dsstatus = "watcher 守护进程正在持有 KRW；不用在这里重复激活"
+            completion?(false)
+            return
+        }
+        guard !dsrunning, !lifecycleTeardownInFlight else {
+"""
+
 
 def main() -> int:
     s = TARGET.read_text()
@@ -107,6 +124,11 @@ def main() -> int:
     s, n = SUSPEND_RE.subn(SUSPEND_NEW, s, count=1)
     if n != 1:
         print("patch_lifecycle: WARN anchor not found: suspendForBackground carrier")
+    if "EndorphinWatcher.ping(0.15)" not in s:
+        if RUN_OLD in s:
+            s = s.replace(RUN_OLD, RUN_NEW, 1)
+        else:
+            print("patch_lifecycle: WARN anchor not found: run() watcher guard")
     if OLD_FAST in s:
         s = s.replace(OLD_FAST, NEW_FAST, 1)
     else:
