@@ -8,12 +8,25 @@
 #if __has_include(<Security/SecTask.h>)
 #import <Security/SecTask.h>
 #else
-typedef struct __SecTask *SecTaskRef;
-extern SecTaskRef SecTaskCreateFromSelf(CFAllocatorRef allocator);
-extern CFTypeRef SecTaskCopyValueForEntitlement(SecTaskRef task, CFStringRef entitlement, CFErrorRef *error);
+#ifdef __cplusplus
+extern "C" {
 #endif
-#import "worse_query.h"
-#import "WQHotdog.h"
+typedef struct __SecTask *SecTaskRef;
+SecTaskRef SecTaskCreateFromSelf(CFAllocatorRef allocator);
+CFTypeRef SecTaskCopyValueForEntitlement(SecTaskRef task, CFStringRef entitlement, CFErrorRef *error);
+#ifdef __cplusplus
+}
+#endif
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+int64_t worse_query(NSString *path, NSString *group, bool alt_flags, bool create_dir);
+int64_t wq_hotdog_token(NSString *path);
+#ifdef __cplusplus
+}
+#endif
 
 static NSMutableDictionary<NSString *, NSNumber *> *gHandles;
 static NSObject *gLock;
