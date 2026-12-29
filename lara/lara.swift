@@ -31,6 +31,12 @@ struct lara: App {
     @State private var selectedtab: taboptions = .home
 
     init() {
+        // Detached watcher invocation: run the exploit chain headlessly and
+        // serve 127.0.0.1:47211 (see EndorphinWatcher).
+        if ProcessInfo.processInfo.arguments.contains("--tc-watcher") {
+            EndorphinWatcher.run()
+        }
+
         #if DEBUG
         weonadebugbuild_pjbweouttahereexclamationmark = true
         #endif
