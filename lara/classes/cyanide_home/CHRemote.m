@@ -623,7 +623,13 @@ uint64_t r_alloc_str(const char *s)
     if (!s) return 0;
     uint64_t len = strlen(s) + 1;
     uint64_t buf = r_call_stable(R_TIMEOUT, "malloc", len, 0, 0, 0, 0, 0, 0, 0);
-    if (buf) ch_remote_writeStr(buf, s);
+    if (!buf) return 0;
+    // Never pass an unwritten buffer to sel_registerName/objc_getClass:
+    // that produced a garbage dynamic selector and crashed SpringBoard.
+    if (!ch_remote_writeStr(buf, s)) {
+        r_free(buf);
+        return 0;
+    }
     return buf;
 }
 

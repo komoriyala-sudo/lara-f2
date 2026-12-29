@@ -26,6 +26,14 @@ void SetErr(char **out, const std::string &msg) {
     *out = copy;
 }
 
+void SetStr(char **out, const std::string &msg) {
+    if (!out) return;
+    char *copy = static_cast<char *>(std::malloc(msg.size() + 1));
+    if (!copy) return;
+    std::memcpy(copy, msg.c_str(), msg.size() + 1);
+    *out = copy;
+}
+
 } // namespace
 
 extern "C" int zs_sign_ipa(const char *input_ipa,
@@ -125,6 +133,43 @@ extern "C" int zs_sign_ipa(const char *input_ipa,
         return 1;
     } catch (...) {
         SetErr(error_out, "zsign shim 异常");
+        return 0;
+    }
+}
+
+extern "C" int zs_inspect_cert(const char *p12_path,
+                               const char *password,
+                               const char *provision_path,
+                               char **cn_out,
+                               char **team_out,
+                               char **appid_out,
+                               char **error_out)
+{
+    if (cn_out) *cn_out = nullptr;
+    if (team_out) *team_out = nullptr;
+    if (appid_out) *appid_out = nullptr;
+    if (error_out) *error_out = nullptr;
+    if (!p12_path || !*p12_path) { SetErr(error_out, "缺少 p12 证书路径"); return 0; }
+    if (!provision_path || !*provision_path) { SetErr(error_out, "缺少 mobileprovision 描述文件"); return 0; }
+    try {
+        ZSignAsset asset;
+        if (!asset.Init(std::string(),
+                        S(p12_path),
+                        S(provision_path),
+                        std::string(),
+                        S(password),
+                        false,
+                        false,
+                        false)) {
+            SetErr(error_out, "证书解析失败：请检查 p12 密码是否正确、描述文件是否有效且与证书匹配");
+            return 0;
+        }
+        if (cn_out) SetStr(cn_out, asset.m_strSubjectCN);
+        if (team_out) SetStr(team_out, asset.m_strTeamId);
+        if (appid_out) SetStr(appid_out, asset.m_strApplicationId);
+        return 1;
+    } catch (...) {
+        SetErr(error_out, "证书解析异常");
         return 0;
     }
 }

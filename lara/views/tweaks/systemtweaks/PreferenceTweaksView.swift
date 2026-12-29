@@ -74,7 +74,7 @@ struct PreferenceTweaksView: View {
     var body: some View {
         List {
             Section {
-                Text(intro)
+                Text(L(intro))
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -115,7 +115,7 @@ struct PreferenceTweaksView: View {
                         }
                     } label: {
                         HStack {
-                            Label(entry.group, systemImage: icon(for: entry.group))
+                            Label(L(entry.group), systemImage: icon(for: entry.group))
                                 .font(.headline)
                             Spacer()
                             if trimmedQuery.isEmpty {
@@ -127,7 +127,7 @@ struct PreferenceTweaksView: View {
                     }
                 } footer: {
                     if let footer = footerText(for: entry.group) {
-                        Text(footer)
+                        Text(L(footer))
                     }
                 }
             }
@@ -145,7 +145,7 @@ struct PreferenceTweaksView: View {
                 }
             }
         }
-        .navigationTitle(navigationTitle)
+        .navigationTitle(L(navigationTitle))
         .searchable(
             text: $query,
             placement: .navigationBarDrawer(displayMode: .always),
@@ -191,7 +191,7 @@ struct PreferenceTweaksView: View {
                 Button("OK", role: .cancel) {}
             }
         } message: {
-            Text(model.status ?? "")
+            Text(L(model.status ?? ""))
         }
         .alert("Restore original preferences?", isPresented: $confirmRestore) {
             Button("Cancel", role: .cancel) {}
@@ -206,13 +206,13 @@ struct PreferenceTweaksView: View {
     @ViewBuilder
     private func tweakLabel(_ tweak: PreferenceTweak) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(tweak.title)
-            Text(tweak.detail)
+            Text(L(tweak.title))
+            Text(L(tweak.detail))
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let note = tweak.note {
-                Text(note)
+                Text(L(note))
                     .font(.caption2)
                     .foregroundColor(.orange)
                     .fixedSize(horizontal: false, vertical: true)

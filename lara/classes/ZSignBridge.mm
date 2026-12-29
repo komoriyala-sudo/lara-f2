@@ -40,4 +40,30 @@
     return message ?: @"签名失败";
 }
 
++ (NSString *)inspectCertificate:(NSString *)p12Path
+                       password:(NSString *)password
+                  provisionPath:(NSString *)provisionPath
+                            cn:(NSString **)outCN
+                        teamId:(NSString **)outTeamId
+                         appId:(NSString **)outAppId
+{
+    char *cn = NULL, *team = NULL, *appid = NULL, *err = NULL;
+    int ok = zs_inspect_cert(p12Path.fileSystemRepresentation,
+                             (password ?: @"").UTF8String,
+                             provisionPath.fileSystemRepresentation,
+                             &cn, &team, &appid, &err);
+    if (ok) {
+        if (outCN) *outCN = cn ? [NSString stringWithUTF8String:cn] : @"";
+        if (outTeamId) *outTeamId = team ? [NSString stringWithUTF8String:team] : @"";
+        if (outAppId) *outAppId = appid ? [NSString stringWithUTF8String:appid] : @"";
+        if (cn) zs_free(cn);
+        if (team) zs_free(team);
+        if (appid) zs_free(appid);
+        return nil;
+    }
+    NSString *message = err ? [NSString stringWithUTF8String:err] : @"证书解析失败";
+    if (err) zs_free(err);
+    return message ?: @"证书解析失败";
+}
+
 @end

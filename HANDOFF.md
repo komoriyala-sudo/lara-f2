@@ -117,3 +117,40 @@ scripts/zsign_shim/zsign_shim.{h,cpp} zsign C 封装
 
 AGPL-3.0（fork 自 lara-f2 / lara）；含 GPL-3.0（Terminus、worse_query）与 AGPL-3.0（Cyanide）代码。
 自用不分发无妨；对外分发需保持开源并保留上游署名。
+
+
+## 2026-12-29 晚：汉化、证书校验、RemoteCall for iPhone 17（PR #256 移植）
+
+### 汉化
+- `zh-Hans.lproj/Localizable.strings` 原第 307 行把引号写成了中文弯引号（`“Go back to the homepage…”`），
+  解析到该行后整段（G–Z 开头约 469 条）全部被系统丢弃，这是“大部分界面还是英文”的主要原因；已改为合法引号。
+- 三语表统一补齐到 2018 条：`zh-Hans`（简体译文）、`en`（英文原文）、`zh-Hant`（OpenCC s2t 转换）。
+  新增条目覆盖 Endorphin 页面、Cyanide tools/status/home、System/Camera/Animation 调整目录、Daemon 管理、
+  Hidden Settings、Credits、设置页等；并补齐 30 条格式串（`%lld`/`%@`/`%d`）。
+- 目录型数据（`PreferenceTweak.title/detail/note`、`entry.group`、`intro`、`navigationTitle`、`footerText`、
+  `model.status`、`HiddenPrefToggle.title`、`DaemonGroup.title/summary`）显示处已包 `L()`，否则 `Text(String)`
+  不会查 Localizable 表。
+- 尚未覆盖：由变量/状态机的英文日志型提示（`Text(var)` 且未包 `L()`）与部分插值文案（已处理常见 `%lld`/`%@` 格式）。
+  后续看到漏网的英文，优先在源码处补 `L()` 并往三语表加条目。
+
+### 证书校验（sign 页“校验证书”）
+- 现象：导入 p12 和 mobileprovision、密码正确，但“校验证书”显示解析失败。
+- 根因：`SecPKCS12Import` 对 OpenSSL 3 生成的 PBES2/AES p12 返回 `errSecDecode (-26275)`；同一文件用 OpenSSL 解析正常。
+- 修复：新增 `zs_inspect_cert()`（`scripts/zsign_shim/zsign_shim.cpp`，走 zsign 自带 OpenSSL 的 `ZSignAsset::Init`），
+  `ZSignBridge.inspectCertificate` 暴露给 Swift，`SignView.verifyCertificate()` 改为调用它，从 p12 + mobileprovision
+  读出 CN / Team ID / App ID；现在“校验证书”会先要求导入 mobileprovision。
+- 需要重签/重装后生效：已随本次 arm64 构建编入。
+
+### PR #256 移植（upstream `Ping-2o/lara-f2#256`，原 PR 基于 `terminus-only` v2.0.4）
+- 目的：修复 iPhone 17（iPhone18,3）/ 24A446 上 RemoteCall 初始化失败（“RemoteCall 未就绪”）。
+- 已移植 7 个文件的 hunks：`CHRemote.m`（r_alloc_str 写入失败不再使用垃圾指针）、
+  `TaskRop/RemoteCall.m`（wide-VA canonical 指针、`rc_self_thread_by_port`、退出进程检测、spill 全栈扫描、
+  `rc_same_ptr` 比较、wide-VA expectPort 放宽）、`TaskRop/vm.m`（vmmapfindentry 去 tag）、
+  `krw_bridge.m`（42-bit SMR 解码）、`libkrw.m`（aperture/mapping 指针、PTOV 64 位 pages、socket setup 兼容）、
+  `offsets_profile.m`、`utils.m`（Terminus proc 回退链：proc_listpids、sysctl、内核 p_list/p_name 遍历、pid hash 回退）。
+- 跳过 2 个 v2 专属文件（我们树中无同名 socket/util 实现）：`terminus_core_socket.m`、`terminus_core_util.m`；
+  其等价逻辑已在 `libkrw.m` 的 aperture 补丁与现有 `KRWIsCanonicalKernelAddress` 中覆盖。
+- 需要适配的点：`utils.m` 里的 `gTerminusProfile.*` 改为本树字段（`lara_profile_ready()`；pid hash 偏移沿用
+  本树 `utils_proc_by_pid_hash` 的 `linkOff=0xa0`、`pidOff=0x60`；descriptor 用 `gCarrierOffsets.socket_pid_hash_descriptor`）。
+- 验证：arm64 构建通过、安装、启动存活（PID 4585）；RemoteCall 的实际成功需在手机点首页激活链后看 `lara.log`。
+

@@ -23,6 +23,17 @@ int zs_sign_ipa(const char *input_ipa,
 
 void zs_free(char *ptr);
 
+/* Inspect a p12 + mobileprovision pair with zsign's OpenSSL code.
+ * Returns 1 on success (cn_out / team_out / appid_out filled, each malloc'd; free with zs_free).
+ * Returns 0 on failure with error_out set. */
+int zs_inspect_cert(const char *p12_path,
+                    const char *password,
+                    const char *provision_path,
+                    char **cn_out,
+                    char **team_out,
+                    char **appid_out,
+                    char **error_out);
+
 #ifdef __cplusplus
 }
 #endif
