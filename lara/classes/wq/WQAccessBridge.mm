@@ -58,7 +58,7 @@ static NSString *wqbridge_normalize(NSString *path) {
 + (int64_t)worseQueryTokenForPath:(NSString *)path {
     NSString *group = wqbridge_group();
     if (!group.length) return -1;
-    BOOL alt = (ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26) &&
+    BOOL alt = (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26) &&
                [path containsString:@"/var/mobile/Containers/Shared/AppGroup"];
     return worse_query(wqbridge_normalize(path), group, alt, false);
 }
