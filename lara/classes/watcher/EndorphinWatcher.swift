@@ -19,15 +19,26 @@ enum EndorphinWatcher {
     private static let logLock = NSLock()
     private static var bootstrapped = false
     private static var serverStarted = false
+    private static var activityToken: NSObjectProtocol?
 
     // MARK: - Daemon entry (called from lara.init when --tc-watcher is passed)
 
     static func run() -> Never {
+        activityToken = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep,
+            reason: "Endorphin watcher KRW")
         DispatchQueue.main.async {
             bootstrap()
         }
         RunLoop.main.run()
         exit(0)
+    }
+
+    private static func writeHeartbeat(_ note: String) {
+        let dir = TCVirtualFS.shared.rootPath + "/Runtime"
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let line = "\(Int(Date().timeIntervalSince1970)) \(note)"
+        try? line.write(toFile: dir + "/watcher.heartbeat", atomically: true, encoding: .utf8)
     }
 
     private static func appendLog(_ line: String) {
@@ -48,6 +59,7 @@ enum EndorphinWatcher {
         init_offsets()
         mgr.hasOffsets = emergencyfixfunctiontobereplacedlateronquestionmark()
         appendLog("bootstrap: profileReady=\(mgr.profileReady)")
+        writeHeartbeat("bootstrap")
 
         guard mgr.profileReady else {
             appendLog("no signed profile for this device/build")
@@ -132,6 +144,7 @@ enum EndorphinWatcher {
         guard n > 0 else { return }
         let cmd = String(decoding: buf[0..<n], as: UTF8.self)
         let reply = dispatch(cmd)
+        writeHeartbeat(cmd.trimmingCharacters(in: .whitespacesAndNewlines))
         let data = Array(reply.utf8)
         _ = data.withUnsafeBytes { send(fd, $0.baseAddress, data.count, 0) }
     }
@@ -204,8 +217,8 @@ enum EndorphinWatcher {
         return out
     }
 
-    static func ping() -> Bool {
-        return sendCommand("PING")?.contains("PONG") == true
+    static func ping(_ timeout: TimeInterval = 0.6) -> Bool {
+        return sendCommand("PING", timeout: timeout)?.contains("PONG") == true
     }
 
     static func status() -> String {
@@ -214,6 +227,9 @@ enum EndorphinWatcher {
 
     static func ensureRunning() -> String {
         if ping() { return "watcher 已在运行 · \(status())" }
+        if laramgr.shared.dsready {
+            return "主 App 已激活（自己持有 KRW）——两个进程不能同时跑激活链，先注销/重启 App 再启动 watcher"
+        }
 
         var pathBuf = [CChar](repeating: 0, count: Int(PATH_MAX))
         var size = UInt32(pathBuf.count)
