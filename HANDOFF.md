@@ -152,5 +152,7 @@ AGPL-3.0（fork 自 lara-f2 / lara）；含 GPL-3.0（Terminus、worse_query）�
   其等价逻辑已在 `libkrw.m` 的 aperture 补丁与现有 `KRWIsCanonicalKernelAddress` 中覆盖。
 - 需要适配的点：`utils.m` 里的 `gTerminusProfile.*` 改为本树字段（`lara_profile_ready()`；pid hash 偏移沿用
   本树 `utils_proc_by_pid_hash` 的 `linkOff=0xa0`、`pidOff=0x60`；descriptor 用 `gCarrierOffsets.socket_pid_hash_descriptor`）。
-- 验证：arm64 构建通过、安装、启动存活（PID 4585）；RemoteCall 的实际成功需在手机点首页激活链后看 `lara.log`。
+- 验证：arm64 构建通过、安装、启动存活；真机点首页激活链后 `lara.log` 出现
+  `initializing remote call on SpringBoard...` → `remote call initialized on SpringBoard`，
+  界面显示“全部就绪”。证书“校验证书”走 zsign OpenSSL 正常，汉化生效。
 
