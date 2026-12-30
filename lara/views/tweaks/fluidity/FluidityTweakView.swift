@@ -17,6 +17,7 @@ struct FluidityTweakView: View {
     @AppStorage("fluidityOpenSpeed") private var openSpeed: Double = 0.70
     @AppStorage("fluidityCloseSpeed") private var closeSpeed: Double = 0.70
     @AppStorage("fluiditySyncHome") private var syncHome: Bool = true
+    @AppStorage("fluidityWallpaperZoom") private var wallpaperZoom: Bool = false
 
     @State private var showLog = false
 
@@ -34,6 +35,9 @@ struct FluidityTweakView: View {
 
                 Toggle(L("Sync Home Screen & Wallpaper"), isOn: $syncHome)
                     .disabled(controller.running || !enabled)
+
+                Toggle(L("Wallpaper Zoom"), isOn: $wallpaperZoom)
+                    .disabled(controller.running)
             } header: {
                 HeaderLabel(text: "App Animation Speed", icon: "speedometer")
             } footer: {
@@ -42,12 +46,14 @@ struct FluidityTweakView: View {
 
             Section {
                 Button {
+                    UserDefaults.standard.set(true, forKey: "fluidityConfigured")
                     controller.apply(
                         mgr: mgr,
                         enabled: enabled,
                         openSpeed: openSpeed,
                         closeSpeed: closeSpeed,
-                        syncHome: syncHome
+                        syncHome: syncHome,
+                        wallpaperZoom: wallpaperZoom
                     )
                 } label: {
                     HStack(spacing: 8) {
@@ -63,6 +69,7 @@ struct FluidityTweakView: View {
                 .disabled(controller.running || !mgr.rcready)
 
                 Button {
+                    UserDefaults.standard.removeObject(forKey: "fluidityConfigured")
                     controller.reset(mgr: mgr)
                 } label: {
                     HStack(spacing: 8) {
@@ -98,7 +105,7 @@ struct FluidityTweakView: View {
             Section {
                 HStack(spacing: 8) {
                     statusIcon
-                    Text(controller.statusText)
+                    Text(L(controller.statusText))
                         .foregroundColor(controller.phase == .failed ? .red : .primary)
                     Spacer()
                 }
@@ -117,11 +124,11 @@ struct FluidityTweakView: View {
                     DisclosureGroup {
                         ForEach(controller.sortedCurrentValues(), id: \.key) { item in
                             HStack(alignment: .top, spacing: 8) {
-                                Text(item.key)
+                                Text(L(item.key))
                                     .font(.system(.caption2, design: .monospaced))
                                     .foregroundColor(.secondary)
                                 Spacer(minLength: 8)
-                                Text(item.value)
+                                Text(L(item.value))
                                     .font(.system(.caption2, design: .monospaced))
                             }
                         }
@@ -217,7 +224,7 @@ struct FluidityTweakView: View {
     private func speedEditor(_ title: String, value: Binding<Double>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(title)
+                Text(L(title))
                 Spacer()
                 TextField(
                     "",
@@ -259,7 +266,7 @@ struct FluidityTweakView: View {
                     .padding()
                 } else {
                     ScrollView {
-                        Text(controller.logText)
+                        Text(L(controller.logText))
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)

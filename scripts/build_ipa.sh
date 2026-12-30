@@ -59,77 +59,15 @@ echo "Vendored zsign + OpenSSL"
 echo
 
 # ---------------------------------------------------------------------------
-# Vendor: hotd0g (from Cyanide, AGPL-3.0) + worse_query (GPL-3.0, already in tree)
+# Previously overlaid at build time; these files are now committed in-tree:
+#   - Prometheus (lara-f2-bundle 9c975a3): SavedConfigStore, FluidityAnimationController,
+#     FluidityTweakView, LiquidGlassStateStore, LiquidGlassView, trilingual Localizable.strings
+#   - Hvrizxn (5887bee): lara/classes/tc/TCVirtualFS.{h,m}, TCDeb.{h,m}, scripts/tc_shims/*.m
+#   - Cyanide (b068b61): lara/classes/wq/WQHotdog.{h,m}, file_access.{h,m}
+# Still applied at build time: scripts/patch_laramgr.py (SavedConfig record +
+# patch_lifecycle.py carrier-suspend / watcher guard).
 # ---------------------------------------------------------------------------
-CYANIDE_SHA="b068b6151e111feb7f6e4a3a83774b51c9ce54e4"
-if [ ! -d .build/cyanide-src/.git ]; then
-  git clone -q $GH_BASE/kolbicz/Cyanide-terminus.git .build/cyanide-src
-fi
-git -C .build/cyanide-src fetch -q --depth 1 origin "$CYANIDE_SHA" || true
-git -C .build/cyanide-src checkout -q "$CYANIDE_SHA" || true
-mkdir -p lara/classes/wq
-for f in WQHotdog.h WQHotdog.m file_access.h file_access.m; do
-  sed '/LogTextView\.h/d' ".build/cyanide-src/Cyanide/utils/$f" > "lara/classes/wq/$f"
-done
-echo "Vendored hotd0g (Cyanide)"
-echo
-
-# ---------------------------------------------------------------------------
-# Overlay features from Prometheus (lara-f2-bundle, GPL-3.0):
-#   - Fluidity wallpaper zoom
-#   - SavedConfigStore (replay saved file overwrites / "Apply Saved Config")
-#   - LiquidGlassStateStore (saved Liquid Glass selections)
-#   - 2370-entry trilingual Localizable.strings
-# Set SKIP_PROMETHEUS=1 to skip the overlay.
-# ---------------------------------------------------------------------------
-PROM_SHA="9c975a30f3692ed45c636d9cf4b77569424b92a4"
-if [ "${SKIP_PROMETHEUS:-0}" != "1" ]; then
-  if [ ! -d .build/prom-src/.git ]; then
-    git clone -q -b lara-f2-bundle "$GH_BASE/yc2334756386-tech/Prometheus.git" .build/prom-src || true
-  fi
-  git -C .build/prom-src fetch -q --depth 1 origin "$PROM_SHA" || true
-  git -C .build/prom-src checkout -q "$PROM_SHA" || true
-  for f in \
-    lara/classes/SavedConfigStore.swift \
-    lara/classes/fluidity/FluidityAnimationController.swift \
-    lara/views/tweaks/fluidity/FluidityTweakView.swift \
-    lara/views/tweaks/liquidglass/LiquidGlassStateStore.swift \
-    lara/views/tweaks/liquidglass/LiquidGlassView.swift \
-    lara/en.lproj/Localizable.strings \
-    lara/zh-Hans.lproj/Localizable.strings \
-    lara/zh-Hant.lproj/Localizable.strings; do
-    if [ -f ".build/prom-src/$f" ]; then
-      cp ".build/prom-src/$f" "$f"
-    else
-      echo "WARN: Prometheus overlay missing $f"
-    fi
-  done
-  python3 scripts/patch_laramgr.py || true
-  echo "Overlaid Prometheus features (fluidity wallpaper zoom, saved config, liquid glass state, localization 2370)"
-fi
-
-# ---------------------------------------------------------------------------
-# TweakCore (ported from nyushagn12/Hvrizxn, GPL-3.0):
-#   TCVirtualFS + TCDeb (virtual /var/jb rootfs + .deb installer) and the
-#   three shim dylibs (PathShim / Compat / Hook) compiled from source.
-# Set SKIP_TWEAKCORE=1 to skip.
-# ---------------------------------------------------------------------------
-HVR_SHA="5887bee71aa45bc2802197ff5d2390c94150e23b"
-if [ "${SKIP_TWEAKCORE:-0}" != "1" ]; then
-  if [ ! -d .build/hvrizxn-src/.git ]; then
-    git clone -q "$GH_BASE/nyushagn12/Hvrizxn.git" .build/hvrizxn-src || true
-  fi
-  git -C .build/hvrizxn-src fetch -q --depth 1 origin "$HVR_SHA" || true
-  git -C .build/hvrizxn-src checkout -q "$HVR_SHA" || true
-  mkdir -p lara/classes/tc .build/tc-shims
-  for f in TCVirtualFS.h TCVirtualFS.m TCDeb.h TCDeb.m; do
-    cp ".build/hvrizxn-src/Hvrizxn/TweakCore/$f" "lara/classes/tc/$f" || echo "WARN: missing $f"
-  done
-  for f in TweakCorePathShim.m TweakCoreCompat.m TweakCoreHook.m; do
-    cp ".build/hvrizxn-src/Tweaks/$f" ".build/tc-shims/$f" || echo "WARN: missing $f"
-  done
-  echo "Vendored TweakCore (TCVirtualFS, TCDeb, shims)"
-fi
+python3 scripts/patch_laramgr.py || true
 
 # ---------------------------------------------------------------------------
 # Compile zsign + shim for $ARCH
@@ -229,14 +167,14 @@ cp -R "$APP_PATH" "$PWD/build/Payload/"
 plutil -replace UIFileSharingEnabled -bool YES "$PWD/build/Payload/lara.app/Info.plist"
 
 # TweakCore shims: compile with clang (arm64e so SpringBoard can dlopen them)
-if [ -d .build/tc-shims ]; then
+if [ -d scripts/tc_shims ]; then
   SHIMDIR="$PWD/build/Payload/lara.app/TweakCoreShims"
   mkdir -p "$SHIMDIR"
   for name in TweakCorePathShim TweakCoreCompat TweakCoreHook; do
     xcrun --sdk iphoneos clang -arch arm64e -miphoneos-version-min=16.0 \
       -isysroot "$SDK" -dynamiclib -fobjc-arc -O2 \
       -framework Foundation \
-      ".build/tc-shims/$name.m" -o "$SHIMDIR/$name.dylib" \
+      "scripts/tc_shims/$name.m" -o "$SHIMDIR/$name.dylib" \
       || echo "WARN: shim $name failed to build"
   done
   ls -l "$SHIMDIR" || true

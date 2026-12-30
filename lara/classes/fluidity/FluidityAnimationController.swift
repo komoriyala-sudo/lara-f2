@@ -156,7 +156,7 @@ final class FluidityAnimationController: ObservableObject {
             .sorted { $0.key < $1.key }
     }
 
-    func apply(mgr: laramgr, enabled: Bool, openSpeed: Double, closeSpeed: Double, syncHome: Bool) {
+    func apply(mgr: laramgr, enabled: Bool, openSpeed: Double, closeSpeed: Double, syncHome: Bool, wallpaperZoom: Bool) {
         guard !running else { return }
         guard mgr.rcready, let proc = mgr.sbProc else {
             phase = .failed
@@ -175,7 +175,8 @@ final class FluidityAnimationController: ObservableObject {
                 enabled: enabled,
                 openSpeed: open,
                 closeSpeed: close,
-                syncHome: syncHome
+                syncHome: syncHome,
+                wallpaperZoom: wallpaperZoom
             )
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -196,7 +197,8 @@ final class FluidityAnimationController: ObservableObject {
             return
         }
         let baseline = savedBaseline()
-        guard !baseline.isEmpty else {
+        let wallpaperOn = UserDefaults.standard.bool(forKey: "fluidityWallpaperZoom")
+        guard !baseline.isEmpty || wallpaperOn else {
             phase = .failed
             statusText = L("No saved stock values yet. Apply once to capture them, or reboot/respring.")
             appendLog(["[!] reset skipped: no saved stock values"], mgr: mgr)
@@ -210,6 +212,7 @@ final class FluidityAnimationController: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.running = false
+                UserDefaults.standard.set(false, forKey: "fluidityWallpaperZoom")
                 self.appendLog(result.logLines, mgr: mgr)
                 self.applyOutcome(result.outcome)
             }
@@ -281,17 +284,19 @@ final class FluidityAnimationController: ObservableObject {
         enabled: Bool,
         openSpeed: Double,
         closeSpeed: Double,
-        syncHome: Bool
+        syncHome: Bool,
+        wallpaperZoom: Bool
     ) -> FluidityOperationResult {
         var log: [String] = []
         log.append(String(
-            format: "requested enabled=%d open=%.2f close=%.2f sync_home=%d",
+            format: "requested enabled=%d open=%.2f close=%.2f sync_home=%d wallpaper_zoom=%d",
             enabled ? 1 : 0,
             openSpeed,
             closeSpeed,
-            syncHome ? 1 : 0
+            syncHome ? 1 : 0,
+            wallpaperZoom ? 1 : 0
         ))
-        if !enabled {
+        if !enabled && !wallpaperZoom {
             log.append("SKIP enabled=0")
             return FluidityOperationResult(outcome: .disabled, logLines: log, baseline: [:], values: [:])
         }
@@ -300,24 +305,41 @@ final class FluidityAnimationController: ObservableObject {
         do {
             let created = try FluidityRemoteSession(proc: proc)
             session = created
-            let result = try created.apply(
-                openSpeed: openSpeed,
-                closeSpeed: closeSpeed,
-                syncHome: syncHome
-            )
+            var applied = 0
+            var skipped = 0
+            var baseline: [String: String] = [:]
+            var animSettings: UInt64 = 0
+            if enabled {
+                let result = try created.apply(
+                    openSpeed: openSpeed,
+                    closeSpeed: closeSpeed,
+                    syncHome: syncHome
+                )
+                applied = result.applied
+                skipped = result.skipped
+                baseline = result.baseline
+                animSettings = result.animSettings
+                log.append(String(
+                    format: "ANIM_SPEED PASS enabled=1 open=%.2f close=%.2f sync_home=%d applied=%d skipped=%d anim_settings=0x%016llx",
+                    openSpeed,
+                    closeSpeed,
+                    syncHome ? 1 : 0,
+                    result.applied,
+                    result.skipped,
+                    result.animSettings
+                ))
+            }
+            let wallpaper = try created.applyWallpaperZoom(enabled: wallpaperZoom)
             log.append(String(
-                format: "ANIM_SPEED PASS enabled=1 open=%.2f close=%.2f sync_home=%d applied=%d skipped=%d anim_settings=0x%016llx",
-                openSpeed,
-                closeSpeed,
-                syncHome ? 1 : 0,
-                result.applied,
-                result.skipped,
-                result.animSettings
+                format: "WALLPAPER_ZOOM PASS enabled=%d scale=%.3f anim_settings=0x%016llx",
+                wallpaperZoom ? 1 : 0,
+                wallpaper.scale,
+                wallpaper.animSettings
             ))
             return FluidityOperationResult(
-                outcome: .applied(applied: result.applied, skipped: result.skipped),
+                outcome: .applied(applied: applied, skipped: skipped),
                 logLines: log,
-                baseline: result.baseline,
+                baseline: baseline,
                 values: [:]
             )
         } catch let error as FluidityError {
@@ -353,8 +375,9 @@ final class FluidityAnimationController: ObservableObject {
         do {
             let session = try FluidityRemoteSession(proc: proc)
             let result = try session.restore(baseline: baseline)
+            _ = try session.applyWallpaperZoom(enabled: false)
             log.append(String(
-                format: "ANIM_SPEED RESET restored=%d skipped=%d anim_settings=0x%016llx",
+                format: "ANIM_SPEED RESET restored=%d skipped=%d wallpaper_scale=1.000 anim_settings=0x%016llx",
                 result.restored,
                 result.skipped,
                 result.animSettings
@@ -425,6 +448,7 @@ private nonisolated final class FluidityRemoteSession {
     let selDecimalWithString: UInt64
     let selValueForKey: UInt64
     let selValueForKeyPath: UInt64
+    let selSetValueForKey: UInt64
     let selSetValueForKeyPath: UInt64
     let selStringValue: UInt64
     let selDecimalDivide: UInt64
@@ -444,6 +468,7 @@ private nonisolated final class FluidityRemoteSession {
         self.selDecimalWithString = Self.remoteSelector(proc, "decimalNumberWithString:")
         self.selValueForKey = Self.remoteSelector(proc, "valueForKey:")
         self.selValueForKeyPath = Self.remoteSelector(proc, "valueForKeyPath:")
+        self.selSetValueForKey = Self.remoteSelector(proc, "setValue:forKey:")
         self.selSetValueForKeyPath = Self.remoteSelector(proc, "setValue:forKeyPath:")
         self.selStringValue = Self.remoteSelector(proc, "stringValue")
         self.selDecimalDivide = Self.remoteSelector(proc, "decimalNumberByDividingBy:")
@@ -455,6 +480,7 @@ private nonisolated final class FluidityRemoteSession {
             throw FluidityError("animation speed Foundation/SpringBoard classes were unavailable")
         }
         guard selStringWithUTF8 != 0, selDecimalWithString != 0, selValueForKey != 0,
+              selSetValueForKey != 0,
               selValueForKeyPath != 0, selSetValueForKeyPath != 0, selStringValue != 0,
               selDecimalDivide != 0, selUTF8String != 0, selRootSettings != 0 else {
             throw FluidityError("animation speed selectors were unavailable in SpringBoard")
@@ -491,6 +517,30 @@ private nonisolated final class FluidityRemoteSession {
                 )
             }
             return UInt64(ret)
+        }
+    }
+
+    static func remoteCall(
+        _ proc: RemoteCall,
+        _ name: String,
+        _ args: [UInt64],
+        timeout: Int = 5
+    ) -> UInt64 {
+        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let symbol = dlsym(rtldDefault, name) else { return 0 }
+        let count = UInt(args.count)
+        var values = args
+        return name.withCString { cName in
+            let result: UInt = values.withUnsafeMutableBufferPointer { buffer in
+                proc.doStable(
+                    withTimeout: Int32(timeout),
+                    functionName: UnsafeMutablePointer(mutating: cName),
+                    functionPointer: symbol,
+                    args: buffer.baseAddress,
+                    argCount: count
+                )
+            }
+            return UInt64(result)
         }
     }
 
@@ -548,6 +598,69 @@ private nonisolated final class FluidityRemoteSession {
             throw FluidityError("SpringBoard animationSettings was nil")
         }
         return settings
+    }
+
+    @discardableResult
+    func applyWallpaperZoom(enabled: Bool) throws -> (scale: Double, animSettings: UInt64) {
+        let scale = enabled ? 1.2 : 1.0
+        let scaleText = String(format: "%.3f", scale)
+        let settings = try animationSettings()
+        let key = try makeNSString("wallpaperScaleInApplication")
+        let scaleNumber = try makeDecimalNumber(scaleText)
+        _ = remote_msg(proc, settings, selSetValueForKey, scaleNumber, key, 0, 0)
+
+        let readback = remote_msg(proc, settings, selValueForKey, key, 0, 0, 0)
+        let readbackString = readback != 0
+            ? remote_msg(proc, readback, selStringValue, 0, 0, 0, 0)
+            : 0
+        guard let readbackText = readRemoteString(readbackString),
+              let readbackValue = Double(readbackText),
+              abs(readbackValue - scale) < 0.0001 else {
+            throw FluidityError("wallpaperScaleInApplication did not retain \(scaleText)")
+        }
+
+        let targetClass = Self.remoteClass(proc, "SBFullScreenToHomeIconZoomSwitcherModifier")
+        let targetClass2 = Self.remoteClass(proc, "SBHomeScreenZoomSwitcherModifier")
+        let sourceClass = Self.remoteClass(proc, "_SBFullScreenAppFloorSwitcherModifier")
+        let selector = Self.remoteSelector(proc, "wallpaperScale")
+        guard selector != 0 else {
+            throw FluidityError("wallpaperScale selector was unavailable")
+        }
+        let targets = [targetClass, targetClass2].filter { $0 != 0 }
+        guard !targets.isEmpty else {
+            throw FluidityError("wallpaper zoom modifier classes were unavailable")
+        }
+
+        var sourceMethod = sourceClass != 0
+            ? Self.remoteCall(proc, "class_getInstanceMethod", [sourceClass, selector])
+            : 0
+        if sourceMethod == 0 {
+            let superClass = Self.remoteCall(proc, "class_getSuperclass", [targets[0]])
+            if superClass != 0 {
+                sourceMethod = Self.remoteCall(proc, "class_getInstanceMethod", [superClass, selector])
+            }
+        }
+        guard sourceMethod != 0 else {
+            throw FluidityError("no wallpaperScale implementation was available to copy")
+        }
+        let sourceImp = Self.remoteCall(proc, "method_getImplementation", [sourceMethod])
+        let sourceTypes = Self.remoteCall(proc, "method_getTypeEncoding", [sourceMethod])
+        guard sourceImp != 0, sourceTypes != 0 else {
+            throw FluidityError("wallpaperScale method metadata was unavailable")
+        }
+
+        for target in targets {
+            let oldImp = Self.remoteCall(proc, "class_replaceMethod", [target, selector, sourceImp, sourceTypes])
+            let installed = Self.remoteCall(proc, "class_getInstanceMethod", [target, selector])
+            let installedImp = installed != 0
+                ? Self.remoteCall(proc, "method_getImplementation", [installed])
+                : 0
+            guard installedImp == sourceImp else {
+                throw FluidityError("wallpaperScale method replacement did not verify for 0x\(String(target, radix: 16))")
+            }
+            _ = oldImp
+        }
+        return (scale, settings)
     }
 
     func apply(

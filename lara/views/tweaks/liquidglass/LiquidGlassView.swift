@@ -89,7 +89,9 @@ struct LiquidGlassView: View {
             }
             chmod(gpSavedURL.path, 0o644)
             
-            gpCurrentDict = try NSMutableDictionary(contentsOf: gpCurrentURL, error: ())
+            let loaded = try NSMutableDictionary(contentsOf: gpCurrentURL, error: ())
+            LiquidGlassStateStore.applySavedState(to: loaded)
+            gpCurrentDict = loaded
         } catch {
             Alertinator.shared.alert(title: "Failed to load Global Preferences data!", body: "Please restart the app and try again.")
         }
@@ -125,6 +127,7 @@ struct LiquidGlassView: View {
         // Keep the aggressive iOS 18 revert off: it is the key that breaks
         // Control Center and other surfaces on iOS 27.
         gpCurrentDict.removeObject(forKey: "com.apple.SwiftUI.DisableSolarium")
+        LiquidGlassStateStore.save(gpCurrentDict)
         dumbassToggleThatMakesTheViewUpdate.toggle()
         writeGPDict(
             title: "Safe Solarium Disable Applied",
@@ -137,6 +140,7 @@ struct LiquidGlassView: View {
         for key in safeSolariumKeys {
             gpCurrentDict.removeObject(forKey: key)
         }
+        LiquidGlassStateStore.save(gpCurrentDict)
         dumbassToggleThatMakesTheViewUpdate.toggle()
         writeGPDict(
             title: "Safe Solarium Keys Removed",
@@ -148,6 +152,7 @@ struct LiquidGlassView: View {
     private func writeGPDict(title: String, body: String, offerRespring: Bool) {
         do {
             let path = PrefDomain.globalPreferences.path
+            LiquidGlassStateStore.save(gpCurrentDict)
             PreferenceStore.shared.flushPreferencesDaemon(for: .globalPreferences)
             let gpData = try verifyPlist(gpCurrentDict, targetPath: path)
             let result = mgr.lara_overwritefile(target: path, data: gpData)
@@ -184,6 +189,7 @@ struct LiquidGlassView: View {
                 PreferenceStore.shared.flushPreferencesDaemon(for: .globalPreferences)
                 lara_flush_cfprefsd()
                 gpCurrentDict = restored
+                LiquidGlassStateStore.clear()
                 Alertinator.shared.alert(title: "Restored Liquid Glass Tweaks!", body: "Respring to see changes.", actionLabel: "Respring", action: { mgr.respring() })
             } else {
                 throw "No Global Prefs file found!"
@@ -208,6 +214,7 @@ struct LiquidGlassView: View {
             } else {
                 gpCurrentDict.removeObject(forKey: key)
             }
+            LiquidGlassStateStore.save(gpCurrentDict)
         })
     }
 }
