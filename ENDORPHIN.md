@@ -8,13 +8,10 @@ Built unsigned by the repository's `build` workflow and published to the `nightl
 - Sandbox escape: worse_query + hotd0g (Cyanide).
 - Xcode 26 SDK compat patches for the Terminus HOST_VM_INFO64 layout.
 - Build target: arm64 (open-source Swift 6.4.4 arm64e ptrauth codegen is incomplete).
-- Prometheus overlay at build time: Fluidity wallpaper zoom, SavedConfigStore replay,
-  LiquidGlassStateStore, 2370-entry trilingual Localizable.strings.
-- Hvrizxn TweakCore overlay: TCVirtualFS + TCDeb (.deb installer) + 3 shim dylibs,
-  TCInjector (RemoteCall dlopen), TweakCoreView, watcher daemon (`--tc-watcher`).
+- Overlay files (Prometheus / Hvrizxn TweakCore / Cyanide hotd0g) are now committed in-tree;
+  build_ipa.sh no longer fetches them — only zsign + OpenSSL are cloned at build time.
 - Lifecycle: always suspend socket carrier on background (no app-switcher panic);
-  run() refuses while watcher owns KRW.
-- Files page: one-tap download of FilzaJailed27 (Filza 5.0.1 + sandbox-escape injection).
+  run() refuses while the watcher daemon owns KRW.
 - Docs: AI_TEAM_HANDOFF.md, NEXT_BUILD.md, FACET_PORT.md.
 
-Trigger: 2026-12-30 noon CI attempt.
+Trigger: 2027-01-02 CI attempt.
